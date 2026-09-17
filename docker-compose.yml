@@ -1,0 +1,21 @@
+services:
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: parking_admin
+    restart: always
+    ports:
+      - "3000:80"
+    environment:
+      # Agar backend va capture service ham dockerda bo'lsa:
+      - BACKEND_URL=http://parking_backend:8085
+      - CAPTURE_SERVICE_URL=http://parking_capture_service:8086
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - delivery-network
+
+networks:
+  delivery-network:
+    external: true

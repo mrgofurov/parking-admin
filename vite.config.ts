@@ -23,6 +23,11 @@ export default defineConfig({
         target: 'ws://localhost:8085',
         ws: true,
       },
+      '/capture-api': {
+        target: 'http://localhost:8086',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/capture-api/, '/api/v1'),
+      },
     },
   },
 })
