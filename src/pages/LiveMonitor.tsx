@@ -22,8 +22,10 @@ import {
   Image as ImageIcon,
   Sliders,
   X,
+  Settings,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { CameraConfigModal } from '../components/common/CameraConfigModal';
 
 interface CaptureCameraInfo {
   id: string;
@@ -45,6 +47,10 @@ export const LiveMonitor: React.FC = () => {
   // Video view mode: 'STREAM' (live video from capture service) or 'SNAPSHOT'
   const [viewMode, setViewMode] = useState<'STREAM' | 'SNAPSHOT'>('STREAM');
   const [streamVersion, setStreamVersion] = useState(Date.now());
+
+  // Camera Configuration Modal State (RTSP / Real Video)
+  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [configTargetCam, setConfigTargetCam] = useState<'cam-entry' | 'cam-exit'>('cam-entry');
 
   // Simulation Form
   const [simPlate, setSimPlate] = useState('01A777AA');
@@ -310,6 +316,18 @@ export const LiveMonitor: React.FC = () => {
         </div>
 
         <div className="flex items-center space-x-2">
+          {/* Real RTSP Camera & Video Config Modal Button */}
+          <button
+            onClick={() => {
+              setConfigTargetCam('cam-entry');
+              setShowConfigModal(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 text-xs font-bold flex items-center space-x-1.5 transition-all shadow-md"
+          >
+            <Camera className="w-3.5 h-3.5 text-indigo-400 dark:text-indigo-600" />
+            <span>Kamera & RTSP Ulanishi</span>
+          </button>
+
           {/* OCR Test Modal Button */}
           <button
             onClick={() => setShowOcrModal(true)}
@@ -354,16 +372,30 @@ export const LiveMonitor: React.FC = () => {
               </div>
             </div>
 
-            {/* LED Status Pill */}
-            <div
-              className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase flex items-center space-x-1.5 ${
-                entryBarrier.status === 'OPEN'
-                  ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 animate-pulse'
-                  : 'bg-rose-500 text-white'
-              }`}
-            >
-              {entryBarrier.status === 'OPEN' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span>{entryBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+            {/* Right: Settings and LED Status */}
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => {
+                  setConfigTargetCam('cam-entry');
+                  setShowConfigModal(true);
+                }}
+                className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-1 border border-slate-200 dark:border-slate-700 shadow-sm"
+                title="Kirish kamerasini sozlash (RTSP / Video)"
+              >
+                <Settings className="w-3.5 h-3.5 text-emerald-500" />
+                <span className="hidden sm:inline">RTSP Sozlash</span>
+              </button>
+
+              <div
+                className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase flex items-center space-x-1.5 ${
+                  entryBarrier.status === 'OPEN'
+                    ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 animate-pulse'
+                    : 'bg-rose-500 text-white'
+                }`}
+              >
+                {entryBarrier.status === 'OPEN' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>{entryBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+              </div>
             </div>
           </div>
 
@@ -478,16 +510,30 @@ export const LiveMonitor: React.FC = () => {
               </div>
             </div>
 
-            {/* LED Status Pill */}
-            <div
-              className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase flex items-center space-x-1.5 ${
-                exitBarrier.status === 'OPEN'
-                  ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 animate-pulse'
-                  : 'bg-rose-500 text-white'
-              }`}
-            >
-              {exitBarrier.status === 'OPEN' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span>{exitBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+            {/* Right: Settings and LED Status */}
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => {
+                  setConfigTargetCam('cam-exit');
+                  setShowConfigModal(true);
+                }}
+                className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-800/80 hover:bg-white dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center space-x-1 border border-slate-200 dark:border-slate-700 shadow-sm"
+                title="Chiqish kamerasini sozlash (RTSP / Video)"
+              >
+                <Settings className="w-3.5 h-3.5 text-blue-500" />
+                <span className="hidden sm:inline">RTSP Sozlash</span>
+              </button>
+
+              <div
+                className={`px-3 py-1 rounded-full text-xs font-black tracking-wider uppercase flex items-center space-x-1.5 ${
+                  exitBarrier.status === 'OPEN'
+                    ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 animate-pulse'
+                    : 'bg-rose-500 text-white'
+                }`}
+              >
+                {exitBarrier.status === 'OPEN' ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                <span>{exitBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+              </div>
             </div>
           </div>
 
@@ -927,6 +973,18 @@ export const LiveMonitor: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL 3: REAL CAMERA RTSP & VIDEO CONFIGURATION */}
+      <CameraConfigModal
+        isOpen={showConfigModal}
+        defaultCameraId={configTargetCam}
+        onClose={() => setShowConfigModal(false)}
+        onSuccess={() => {
+          setStreamVersion(Date.now());
+          fetchBarriers();
+          fetchCaptureCameras();
+        }}
+      />
     </div>
   );
 };
