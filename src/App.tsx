@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { WebSocketProvider } from './context/WebSocketContext';
+import { BranchProvider } from './context/BranchContext';
 import { Layout } from './components/layout/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -66,9 +67,11 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <WebSocketProvider>
-          <MainApp />
-        </WebSocketProvider>
+        <BranchProvider>
+          <WebSocketProvider>
+            <MainApp />
+          </WebSocketProvider>
+        </BranchProvider>
       </AuthProvider>
     </ThemeProvider>
   );

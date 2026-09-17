@@ -7,12 +7,16 @@ const api = axios.create({
   },
 });
 
-// Request interceptor: attach Bearer token
+// Request interceptor: attach Bearer token + X-Branch-ID
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('parking_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    const branchId = localStorage.getItem('parking_branch_id');
+    if (branchId) {
+      config.headers['X-Branch-ID'] = branchId;
     }
     return config;
   },
