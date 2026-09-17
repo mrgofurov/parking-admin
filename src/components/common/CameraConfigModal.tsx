@@ -50,7 +50,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     { name: 'Generic / ONVIF', url: 'rtsp://admin:password@192.168.1.100:554/onvif1' },
   ];
 
-  // Test RTSP connection probe
   const handleTestRtsp = async () => {
     if (!rtspUrl.trim()) {
       alert("Iltimos, RTSP URL manzilini kiriting!");
@@ -58,32 +57,35 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     }
     setTestingRtsp(true);
     setTestResult(null);
+
     try {
-      const res = await fetch(`/capture-api/cameras/${selectedCam}/test-rtsp`, {
+      const res = await fetch('/capture-api/cameras/test-rtsp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rtsp_url: rtspUrl }),
       });
       const data = await res.json();
-      if (data.success) {
-        setTestResult({ success: true, message: data.message });
-      } else {
-        setTestResult({ success: false, message: data.message || "Kamera oqimiga ulanib bo'lmadi" });
-      }
+      setTestResult({
+        success: data.success,
+        message: data.message || (data.success ? "RTSP ulanishi muvaffaqiyatli!" : "Ulanib bo'lmadi"),
+      });
     } catch (err: any) {
-      setTestResult({ success: false, message: "Kameraga ulanishda tarmoq xatoligi" });
+      setTestResult({
+        success: false,
+        message: "Capture-service bilan aloqa xatoligi",
+      });
     } finally {
       setTestingRtsp(false);
     }
   };
 
-  // Upload a real video file to test ANPR
-  const handleUploadVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setUploadingVideo(true);
     setUploadSuccess(null);
+
     const fd = new FormData();
     fd.append('video', file);
 
@@ -94,19 +96,18 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
       });
       const data = await res.json();
       if (data.success) {
-        setUploadSuccess(`Video muvaffaqiyatli yuklandi va ${selectedCam === 'cam-entry' ? 'Kirish' : 'Chiqish'} kamerasiga ulandi!`);
+        setUploadSuccess(`Video muvaffaqiyatli yuklandi va ${selectedCam} oqimiga ulandi!`);
         if (onSuccess) onSuccess();
       } else {
         alert(data.message || "Video yuklashda xatolik");
       }
     } catch (err) {
-      alert("Video faylni yuklashda xatolik");
+      alert("Video faylni yuklashda xatolik yuz berdi");
     } finally {
       setUploadingVideo(false);
     }
   };
 
-  // Use built-in sample test car pass video
   const handleUseSampleVideo = async () => {
     setSaving(true);
     try {
@@ -114,8 +115,8 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          mode: 'RTSP',
-          rtsp_url: './snapshots/sample_car_pass.mp4',
+          mode: 'VIDEO_FILE',
+          video_file_path: 'snapshots/sample_car_pass.mp4',
           fps: fps,
         }),
       });
@@ -133,7 +134,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
     }
   };
 
-  // Save RTSP / Synthetic configuration
   const handleSaveConfig = async () => {
     if (mode === 'RTSP' && !rtspUrl.trim()) {
       alert("RTSP rejimida kamera URL manzili kiritilishi shart!");
@@ -167,152 +167,136 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="w-full max-w-xl rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in zoom-in-95 max-h-[90vh] flex flex-col">
+    <div className="mg-modal-overlay">
+      <div className="mg-modal w-full max-w-xl">
         {/* Header */}
-        <div className="px-6 py-4 bg-indigo-50/60 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-900/40 flex items-center justify-between">
-          <div className="flex items-center space-x-2.5">
-            <Camera className="w-5 h-5 text-indigo-500" />
+        <div className="mg-modal-header">
+          <div className="flex items-center gap-2.5">
+            <Camera className="w-5 h-5 text-[var(--mg-text-primary)]" />
             <div>
-              <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+              <h3 className="mg-modal-title">
                 Haqiqiy RTSP Kamera & Video Sozlash
               </h3>
-              <p className="text-[11px] text-slate-500">
-                IP kameralar (Hikvision, Dahua, Uniview) yoki test video fayllarini ulash
+              <p className="text-[11px] text-[var(--mg-text-secondary)]">
+                parking-capture-service (FFmpeg / OpenCV / ANPR)
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-white dark:hover:bg-slate-800"
+            className="text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-5 overflow-y-auto flex-1">
-          {/* Step 1: Camera Selection */}
+        {/* Body */}
+        <div className="mg-modal-body space-y-5">
+          {/* Target Camera Selector */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">
-              1. Sozlanayotgan Kamera Yo'lagi
+            <label className="mg-form-label">
+              Sozlanayotgan Yo'lak Kamerasi
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedCam('cam-entry')}
-                className={`p-3 rounded-2xl border text-left flex items-center space-x-3 transition-all ${
+                className={`mg-btn ${
                   selectedCam === 'cam-entry'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                    ? 'mg-btn-primary'
+                    : 'mg-btn-secondary'
                 }`}
               >
-                <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-black text-xs">
-                  1
-                </div>
-                <div>
-                  <div className="text-xs">Kirish Yo'lagi</div>
-                  <div className="text-[10px] opacity-75 font-mono">cam-entry</div>
-                </div>
+                Kirish Yo'lagi (cam-entry)
               </button>
-
               <button
                 type="button"
                 onClick={() => setSelectedCam('cam-exit')}
-                className={`p-3 rounded-2xl border text-left flex items-center space-x-3 transition-all ${
+                className={`mg-btn ${
                   selectedCam === 'cam-exit'
-                    ? 'border-blue-500 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                    ? 'mg-btn-primary'
+                    : 'mg-btn-secondary'
                 }`}
               >
-                <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-xs">
-                  2
-                </div>
-                <div>
-                  <div className="text-xs">Chiqish Yo'lagi</div>
-                  <div className="text-[10px] opacity-75 font-mono">cam-exit</div>
-                </div>
+                Chiqish Yo'lagi (cam-exit)
               </button>
             </div>
           </div>
 
-          {/* Step 2: Source Mode Selection */}
+          {/* Mode Selector */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase tracking-wider">
-              2. Video Manba Turi
+            <label className="mg-form-label">
+              Video Manbasi Turi (Source Mode)
             </label>
             <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('RTSP');
-                  setUploadSuccess(null);
-                }}
-                className={`p-2.5 rounded-xl border text-center transition-all ${
-                  mode === 'RTSP'
-                    ? 'border-indigo-500 bg-indigo-500/10 text-indigo-500 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Wifi className="w-4 h-4 mx-auto mb-1 text-indigo-500" />
-                <span className="text-xs">RTSP IP Kamera</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('VIDEO_FILE');
-                  setTestResult(null);
-                }}
-                className={`p-2.5 rounded-xl border text-center transition-all ${
-                  mode === 'VIDEO_FILE'
-                    ? 'border-indigo-500 bg-indigo-500/10 text-indigo-500 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Play className="w-4 h-4 mx-auto mb-1 text-blue-500" />
-                <span className="text-xs">Video Fayl (MP4)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('SYNTHETIC');
-                  setTestResult(null);
-                  setUploadSuccess(null);
-                }}
-                className={`p-2.5 rounded-xl border text-center transition-all ${
-                  mode === 'SYNTHETIC'
-                    ? 'border-indigo-500 bg-indigo-500/10 text-indigo-500 font-bold'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Settings className="w-4 h-4 mx-auto mb-1 text-emerald-500" />
-                <span className="text-xs">Simulyator</span>
-              </button>
+              {[
+                { id: 'RTSP', label: 'Jonli RTSP', icon: Wifi },
+                { id: 'VIDEO_FILE', label: 'MP4 Video', icon: Video },
+                { id: 'SYNTHETIC', label: 'Simulyator', icon: Radio },
+              ].map((m) => {
+                const Icon = m.icon;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMode(m.id as any)}
+                    className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                      mode === m.id
+                        ? 'border-[var(--mg-accent)] bg-[var(--mg-surface-2)] text-[var(--mg-text-primary)] font-semibold shadow-xs'
+                        : 'border-[var(--mg-border)] bg-[var(--mg-surface)] text-[var(--mg-text-secondary)] hover:border-[var(--mg-text-muted)]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span className="text-xs">{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Mode 1: RTSP IP Camera Form */}
+          {/* Mode 1: RTSP Setup */}
           {mode === 'RTSP' && (
-            <div className="space-y-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50">
+            <div className="space-y-3 p-4 rounded-2xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                  RTSP Stream URL
+                <label className="mg-form-label">
+                  RTSP Oqim Manzili (Stream URL)
                 </label>
-                <input
-                  type="text"
-                  value={rtspUrl}
-                  onChange={(e) => setRtspUrl(e.target.value)}
-                  placeholder="rtsp://admin:parol@192.168.1.64:554/stream1"
-                  className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs text-slate-900 dark:text-white"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={rtspUrl}
+                    onChange={(e) => setRtspUrl(e.target.value)}
+                    placeholder="rtsp://admin:parol@192.168.1.64:554/Streaming/Channels/101"
+                    className="mg-form-input font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestRtsp}
+                    disabled={testingRtsp}
+                    className="mg-btn mg-btn-secondary shrink-0"
+                  >
+                    {testingRtsp ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : 'Sinash'}
+                  </button>
+                </div>
               </div>
+
+              {testResult && (
+                <div
+                  className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                    testResult.success
+                      ? 'bg-[var(--mg-success-light)] border-[var(--mg-success)] text-[var(--mg-success)]'
+                      : 'bg-[var(--mg-danger-light)] border-[var(--mg-danger)] text-[var(--mg-danger)]'
+                  }`}
+                >
+                  {testResult.success ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  <span>{testResult.message}</span>
+                </div>
+              )}
 
               {/* Presets */}
               <div>
-                <span className="block text-[11px] text-slate-400 mb-1 font-semibold">
-                  Mashhur Kamera Modellari Namunalari:
+                <span className="text-[11px] font-semibold text-[var(--mg-text-muted)] block mb-1">
+                  Kamera tayyor shablonlari:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {presets.map((p) => (
@@ -320,88 +304,56 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                       key={p.name}
                       type="button"
                       onClick={() => setRtspUrl(p.url)}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-300"
+                      className="px-2.5 py-1 rounded-lg bg-[var(--mg-surface)] border border-[var(--mg-border)] hover:border-[var(--mg-text-muted)] text-[11px] font-medium text-[var(--mg-text-secondary)]"
                     >
                       {p.name}
                     </button>
                   ))}
                 </div>
               </div>
-
-              {/* Test Button & Status */}
-              <div className="flex items-center space-x-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleTestRtsp}
-                  disabled={testingRtsp || !rtspUrl}
-                  className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center space-x-1.5 transition-all disabled:opacity-40"
-                >
-                  <Wifi className="w-3.5 h-3.5" />
-                  <span>{testingRtsp ? "Ulanish tekshirilmoqda..." : "Ulanishni Sinash (Probe Test)"}</span>
-                </button>
-              </div>
-
-              {testResult && (
-                <div
-                  className={`p-3 rounded-xl border text-xs font-semibold flex items-center space-x-2 animate-in fade-in ${
-                    testResult.success
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-                      : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
-                  }`}
-                >
-                  {testResult.success ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                  <span>{testResult.message}</span>
-                </div>
-              )}
             </div>
           )}
 
-          {/* Mode 2: Video File (MP4/MKV Upload) */}
+          {/* Mode 2: MP4 Video File */}
           {mode === 'VIDEO_FILE' && (
-            <div className="space-y-4 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/50">
-              <div
-                onClick={() => videoInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-500 rounded-2xl p-6 text-center cursor-pointer transition-all bg-white dark:bg-slate-900"
-              >
-                <input
-                  ref={videoInputRef}
-                  type="file"
-                  accept="video/mp4,video/mkv,video/avi"
-                  onChange={handleUploadVideo}
-                  className="hidden"
-                />
-                <Video className="w-8 h-8 mx-auto text-blue-500 mb-2 opacity-80" />
-                <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Haqiqiy Mashinalar O'tishi Yozilgan Video Faylni Tanlang
-                </div>
-                <div className="text-[11px] text-slate-400 mt-1">
-                  Formatlar: .mp4, .mkv, .avi (Avtomatik siklik o'qiladi)
+            <div className="space-y-3 p-4 rounded-2xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
+              <div>
+                <label className="mg-form-label">
+                  Avtomobil Harakatlangan Video Faylni Yuklash (MP4)
+                </label>
+                <div
+                  onClick={() => videoInputRef.current?.click()}
+                  className="border-2 border-dashed border-[var(--mg-border)] hover:border-[var(--mg-text-muted)] rounded-2xl p-5 text-center cursor-pointer transition-all bg-[var(--mg-surface)]"
+                >
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/mp4,video/avi,video/mkv"
+                    onChange={handleVideoUpload}
+                    className="hidden"
+                  />
+                  <Upload className="w-6 h-6 mx-auto text-[var(--mg-text-muted)] mb-1.5" />
+                  <div className="text-xs font-semibold text-[var(--mg-text-primary)]">
+                    Video faylni tanlang (MP4 / AVI)
+                  </div>
                 </div>
               </div>
 
-              {uploadingVideo && (
-                <div className="text-center py-2 space-y-1">
-                  <RefreshCw className="w-5 h-5 mx-auto text-indigo-500 animate-spin" />
-                  <div className="text-xs text-slate-500">Video yuklanmoqda va oqimga ulanmoqda...</div>
-                </div>
-              )}
-
-              {/* Ready Sample Video Preset */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
-                <span className="text-xs text-slate-500">Tayyor test videosini ishlatish:</span>
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-[var(--mg-text-secondary)]">Yoki tizimdagi tayyor test videosi:</span>
                 <button
                   type="button"
                   onClick={handleUseSampleVideo}
                   disabled={saving}
-                  className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 border border-blue-200 dark:border-blue-800 text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center space-x-1.5"
+                  className="mg-btn mg-btn-secondary !h-8 !text-xs"
                 >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>sample_car_pass.mp4 ni Ula</span>
+                  <Play className="w-3 h-3" />
+                  <span>Namuna Videoni Tanlash</span>
                 </button>
               </div>
 
               {uploadSuccess && (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 text-xs font-semibold flex items-center space-x-2 animate-in fade-in">
+                <div className="p-3 rounded-xl bg-[var(--mg-success-light)] border border-[var(--mg-success)] text-[var(--mg-success)] text-xs font-semibold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{uploadSuccess}</span>
                 </div>
@@ -411,32 +363,30 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
 
           {/* Mode 3: Synthetic Simulator */}
           {mode === 'SYNTHETIC' && (
-            <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 text-xs text-emerald-800 dark:text-emerald-300 space-y-1.5">
-              <div className="font-bold flex items-center space-x-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+            <div className="p-4 rounded-2xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-primary)] space-y-1.5">
+              <div className="font-bold flex items-center gap-1.5 text-[var(--mg-success)]">
+                <CheckCircle2 className="w-4 h-4" />
                 <span>Simulyator Rejimi (Kamerasiz Sinov)</span>
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                Ushbu rejimda <code className="text-emerald-500">parking-capture-service</code> ichki kadr generatori orqali sun'iy avtomobillar harakatini simulyatsiya qiladi va haqiqiy kamera ulanmagan vaqtda test qilish imkonini beradi.
+              <p className="text-[11px] text-[var(--mg-text-secondary)]">
+                Ushbu rejimda parking-capture-service ichki kadr generatori orqali sun'iy avtomobillar harakatini simulyatsiya qiladi va haqiqiy kamera ulanmagan vaqtda test qilish imkonini beradi.
               </p>
             </div>
           )}
 
           {/* FPS Setting */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
+            <label className="mg-form-label">
               Kadrlar Chastotasi (FPS)
             </label>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2">
               {[8, 10, 15, 25].map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFps(f)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
-                    fps === f
-                      ? 'border-indigo-500 bg-indigo-500/10 text-indigo-500'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                  className={`mg-btn !h-9 !px-3.5 !text-xs ${
+                    fps === f ? 'mg-btn-primary' : 'mg-btn-secondary'
                   }`}
                 >
                   {f} FPS
@@ -447,10 +397,10 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end space-x-2">
+        <div className="mg-modal-footer">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+            className="mg-btn mg-btn-secondary"
           >
             Bekor Qilish
           </button>
@@ -458,10 +408,10 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
           <button
             onClick={handleSaveConfig}
             disabled={saving}
-            className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/25 flex items-center space-x-1.5 transition-all disabled:opacity-50"
+            className="mg-btn mg-btn-primary"
           >
-            <Settings className="w-3.5 h-3.5" />
-            <span>{saving ? "Saqlanmoqda..." : "Kamerani Saqlash & Oqimni Faollashtirish"}</span>
+            <Settings className="w-4 h-4" />
+            <span>{saving ? "Saqlanmoqda..." : "Kamerani Saqlash & Faollashtirish"}</span>
           </button>
         </div>
       </div>

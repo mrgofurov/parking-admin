@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import {
-  BarChart3,
   Download,
   Calendar,
   DollarSign,
   Car,
   Clock,
-  TrendingUp,
-  RefreshCw,
 } from 'lucide-react';
 import {
   BarChart,
@@ -65,28 +62,28 @@ export const Reports: React.FC = () => {
   const totalPeriodVehicles = trends.reduce((acc, curr) => acc + (curr.count || 0), 0);
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Title */}
+    <div className="space-y-6">
+      {/* Title & Filters */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--mg-text-primary)]">
             Moliyaviy & Harakat Hisoboti
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-[var(--mg-text-secondary)] mt-1">
             To'lovlar tushumi, mashinalar oqimi va davomiylik bo'yicha batafsil tahlil
           </p>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <div className="flex items-center bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 p-1">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center bg-[var(--mg-surface-2)] p-1 rounded-xl border border-[var(--mg-border)]">
             {[7, 14, 30].map((d) => (
               <button
                 key={d}
                 onClick={() => setDays(d)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                   days === d
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    ? 'bg-[var(--mg-surface)] text-[var(--mg-text-primary)] shadow-sm font-bold'
+                    : 'text-[var(--mg-text-secondary)] hover:text-[var(--mg-text-primary)]'
                 }`}
               >
                 {d} kun
@@ -96,44 +93,61 @@ export const Reports: React.FC = () => {
 
           <button
             onClick={handleExportCSV}
-            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-md shadow-indigo-600/20 flex items-center space-x-1.5 transition-all"
+            className="mg-btn mg-btn-primary text-xs"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-4 h-4 mr-1.5" />
             <span>CSV Eksport</span>
           </button>
         </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="text-xs font-semibold text-slate-400 mb-1">Davr Tushumi ({days} kun)</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {totalPeriodRevenue.toLocaleString()} <span className="text-xs font-normal text-slate-500">so'm</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="mg-card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[var(--mg-text-secondary)]">Davr Tushumi ({days} kun)</span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--mg-surface-2)] flex items-center justify-center text-[var(--mg-text-secondary)]">
+              <DollarSign className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-[11px] text-emerald-500 font-semibold mt-2">UZS valyutasida</div>
+          <div className="text-2xl font-bold text-[var(--mg-text-primary)] mt-3">
+            {totalPeriodRevenue.toLocaleString()} <span className="text-xs font-normal text-[var(--mg-text-secondary)]">so'm</span>
+          </div>
+          <div className="mt-2">
+            <span className="mg-badge mg-badge-success text-[10px]">UZS valyutasida</span>
+          </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="text-xs font-semibold text-slate-400 mb-1">To'lagan Avtomobillar</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {totalPeriodVehicles} <span className="text-xs font-normal text-slate-500">ta mashina</span>
+        <div className="mg-card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[var(--mg-text-secondary)]">To'lagan Avtomobillar</span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--mg-surface-2)] flex items-center justify-center text-[var(--mg-text-secondary)]">
+              <Car className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-2">Muvaffaqiyatli chiqishlar</div>
+          <div className="text-2xl font-bold text-[var(--mg-text-primary)] mt-3">
+            {totalPeriodVehicles} <span className="text-xs font-normal text-[var(--mg-text-secondary)]">ta mashina</span>
+          </div>
+          <div className="text-[11px] text-[var(--mg-text-secondary)] mt-2">Muvaffaqiyatli chiqishlar</div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <div className="text-xs font-semibold text-slate-400 mb-1">O'rtacha To'xtash Vaqti</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">
-            {Math.round(stats?.avg_duration_min || 0)} <span className="text-xs font-normal text-slate-500">daqiqa</span>
+        <div className="mg-card p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[var(--mg-text-secondary)]">O'rtacha To'xtash Vaqti</span>
+            <div className="w-8 h-8 rounded-lg bg-[var(--mg-surface-2)] flex items-center justify-center text-[var(--mg-text-secondary)]">
+              <Clock className="w-4 h-4" />
+            </div>
           </div>
-          <div className="text-[11px] text-slate-400 mt-2">Umumiy tizim bo'yicha</div>
+          <div className="text-2xl font-bold text-[var(--mg-text-primary)] mt-3">
+            {Math.round(stats?.avg_duration_min || 0)} <span className="text-xs font-normal text-[var(--mg-text-secondary)]">daqiqa</span>
+          </div>
+          <div className="text-[11px] text-[var(--mg-text-secondary)] mt-2">Umumiy tizim bo'yicha</div>
         </div>
       </div>
 
       {/* Big Chart */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-6">
+      <div className="mg-card p-6">
+        <h3 className="text-sm font-bold text-[var(--mg-text-primary)] mb-6">
           Kunlik Daromad Taqsimoti (UZS)
         </h3>
 
@@ -141,28 +155,33 @@ export const Reports: React.FC = () => {
           {trends.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={trends}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.2} />
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--mg-border)" vertical={false} />
+                <XAxis dataKey="date" stroke="var(--mg-text-muted)" fontSize={11} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#94a3b8"
+                  stroke="var(--mg-text-muted)"
                   fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
                   tickFormatter={(val) => `${(val / 1000).toFixed(0)}k`}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#0f172a',
-                    borderColor: '#1e293b',
+                    backgroundColor: 'var(--mg-surface)',
+                    borderColor: 'var(--mg-border)',
                     borderRadius: '12px',
                     fontSize: '12px',
-                    color: '#fff',
+                    color: 'var(--mg-text-primary)',
+                    boxShadow: 'var(--mg-shadow-md)',
                   }}
+                  itemStyle={{ color: 'var(--mg-text-primary)' }}
+                  labelStyle={{ color: 'var(--mg-text-secondary)', fontWeight: 600 }}
                   formatter={(val: any) => [`${Number(val).toLocaleString()} so'm`, 'Tushum']}
                 />
-                <Bar dataKey="total" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total" fill="var(--mg-chart-series-1, #2a78d6)" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-full flex items-center justify-center text-xs text-slate-400">
+            <div className="h-full flex items-center justify-center text-xs text-[var(--mg-text-secondary)]">
               Ma'lumotlar mavjud emas
             </div>
           )}
@@ -171,3 +190,4 @@ export const Reports: React.FC = () => {
     </div>
   );
 };
+

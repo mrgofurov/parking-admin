@@ -1,18 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { ParkingSession, SessionStatus } from '../types';
+import { ParkingSession } from '../types';
 import { PlateBadge } from '../components/common/PlateBadge';
 import {
   Search,
-  Filter,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
   Eye,
-  XCircle,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  X,
 } from 'lucide-react';
 
 export const Sessions: React.FC = () => {
@@ -90,150 +86,141 @@ export const Sessions: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-200">
       {/* Title */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--mg-text-primary)]">
             Mashinalar & Sessiyalar Tarixi
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-[var(--mg-text-secondary)] mt-1">
             Barcha faol va yakunlangan to'xtash sessiyalari jurnali
           </p>
         </div>
 
         <button
           onClick={fetchSessions}
-          className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center space-x-1.5 transition-colors self-start sm:self-auto"
+          className="mg-btn mg-btn-secondary self-start sm:self-auto"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className="w-4 h-4 text-[var(--mg-text-secondary)]" />
           <span>Yangilash</span>
         </button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
-        <form onSubmit={handleSearch} className="flex-1 w-full flex items-center space-x-2">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={searchPlate}
-              onChange={(e) => setSearchPlate(e.target.value)}
-              placeholder="Davlat raqami bo'yicha qidirish (masalan 01A777AA)..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+      {/* Sessions Table Card */}
+      <div className="mg-table-card">
+        {/* Table Toolbar */}
+        <div className="mg-table-toolbar">
+          <form onSubmit={handleSearch} className="flex-1 min-w-[260px] max-w-md">
+            <div className="mg-table-search">
+              <Search className="w-4 h-4 text-[var(--mg-text-muted)]" />
+              <input
+                type="text"
+                value={searchPlate}
+                onChange={(e) => setSearchPlate(e.target.value)}
+                placeholder="Davlat raqami bo'yicha qidirish (masalan 01A777AA)..."
+              />
+            </div>
+          </form>
+
+          {/* Status Tabs */}
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: '', label: 'Barchasi' },
+              { id: 'ACTIVE', label: 'Ichkarida' },
+              { id: 'COMPLETED', label: 'Tugatilgan' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => {
+                  setStatusFilter(item.id);
+                  setPage(1);
+                }}
+                className={`mg-btn !h-8 !px-3 !text-xs ${
+                  statusFilter === item.id
+                    ? 'mg-btn-primary'
+                    : 'mg-btn-secondary'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
-          <button
-            type="submit"
-            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-sm transition-colors"
-          >
-            Qidirish
-          </button>
-        </form>
-
-        {/* Status Pills */}
-        <div className="flex items-center space-x-1.5 self-end md:self-auto">
-          {[
-            { id: '', label: 'Hammasi' },
-            { id: 'ACTIVE', label: 'Ichkarida' },
-            { id: 'COMPLETED', label: 'Tugatilgan' },
-          ].map((item) => (
-            <button
-              key={item.id}
-              onClick={() => {
-                setStatusFilter(item.id);
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                statusFilter === item.id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
         </div>
-      </div>
 
-      {/* Sessions Table */}
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        {/* Table View */}
+        <div className="mg-table-wrap">
+          <table className="mg-table">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-4">Avtomobil Raqami</th>
-                <th className="py-3 px-4">Sessiya Kodi</th>
-                <th className="py-3 px-4">Kirish Vaqti</th>
-                <th className="py-3 px-4">Chiqish Vaqti</th>
-                <th className="py-3 px-4">Davomiyligi</th>
-                <th className="py-3 px-4">To'lov Summasi</th>
-                <th className="py-3 px-4">Holati</th>
-                <th className="py-3 px-4 text-right">Amallar</th>
+              <tr>
+                <th>Avtomobil Raqami</th>
+                <th>Sessiya Kodi</th>
+                <th>Kirish Vaqti</th>
+                <th>Chiqish Vaqti</th>
+                <th>Davomiyligi</th>
+                <th>To'lov Summasi</th>
+                <th>Holati</th>
+                <th className="text-right">Amallar</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+            <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-[var(--mg-text-muted)]">
                     Yuklanmoqda...
                   </td>
                 </tr>
               ) : sessions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-[var(--mg-text-muted)]">
                     Sessiyalar topilmadi
                   </td>
                 </tr>
               ) : (
                 sessions.map((s) => (
-                  <tr
-                    key={s.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-                  >
-                    <td className="py-3.5 px-4">
+                  <tr key={s.id}>
+                    <td>
                       <PlateBadge plate={s.plate_number} size="sm" />
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
+                    <td className="font-mono text-[11px] text-[var(--mg-text-secondary)]">
                       {s.session_code}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                    <td>
                       {new Date(s.entry_time).toLocaleString()}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                    <td>
                       {s.exit_time ? new Date(s.exit_time).toLocaleString() : '—'}
                     </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-700 dark:text-slate-200">
+                    <td className="font-medium text-[var(--mg-text-primary)]">
                       {s.duration_min > 0 ? `${s.duration_min} daq` : '—'}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td>
                       {s.final_fee > 0 ? (
-                        <span className="font-bold text-slate-900 dark:text-white">
+                        <span className="font-bold text-[var(--mg-text-primary)]">
                           {s.final_fee.toLocaleString()} so'm
                         </span>
                       ) : (
-                        <span className="text-emerald-500 font-semibold">0 so'm (bepul)</span>
+                        <span className="text-[var(--mg-success)] font-medium">0 so'm (bepul)</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td>
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`mg-badge ${
                           s.status === 'ACTIVE'
-                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                            : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                            ? 'mg-badge-warning'
+                            : 'mg-badge-success'
                         }`}
                       >
                         {s.status === 'ACTIVE' ? 'Faol (Ichkarida)' : 'Tugatilgan'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="text-right">
                       <button
                         onClick={() => setSelectedSession(s)}
-                        className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                        className="mg-btn mg-btn-ghost mg-btn-icon !w-8 !h-8"
                         title="Tafsilotlar"
                       >
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-4 h-4 text-[var(--mg-text-secondary)]" />
                       </button>
                     </td>
                   </tr>
@@ -244,21 +231,21 @@ export const Sessions: React.FC = () => {
         </div>
 
         {/* Pagination Bar */}
-        <div className="px-6 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+        <div className="p-3.5 border-t border-[var(--mg-border)] flex items-center justify-between text-xs text-[var(--mg-text-secondary)] bg-[var(--mg-surface)]">
           <span>Jami: {total} ta yozuv</span>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-1.5">
             <button
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
-              className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+              className="mg-btn mg-btn-secondary !h-8 !w-8 !p-0 disabled:opacity-40"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="px-2">Sahifa {page}</span>
+            <span className="px-2 font-medium">Sahifa {page}</span>
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={page * 15 >= total}
-              className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+              className="mg-btn mg-btn-secondary !h-8 !w-8 !p-0 disabled:opacity-40"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -268,108 +255,118 @@ export const Sessions: React.FC = () => {
 
       {/* SESSION DETAILS MODAL */}
       {selectedSession && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-lg w-full bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4 mb-4">
+        <div className="mg-modal-overlay animate-in fade-in duration-150">
+          <div className="mg-modal w-full max-w-lg">
+            <div className="mg-modal-header">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className="mg-modal-title">
                   Sessiya Ma'lumotlari
                 </h3>
-                <p className="text-xs text-slate-400">Kod: {selectedSession.session_code}</p>
+                <p className="text-xs text-[var(--mg-text-secondary)] mt-0.5">Kod: {selectedSession.session_code}</p>
               </div>
-              <PlateBadge plate={selectedSession.plate_number} size="md" />
+              <div className="flex items-center gap-3">
+                <PlateBadge plate={selectedSession.plate_number} size="md" />
+                <button
+                  onClick={() => setSelectedSession(null)}
+                  className="text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-3 text-xs mb-6">
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400">Kirish Vaqti:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+            <div className="mg-modal-body space-y-3 text-xs">
+              <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                <span className="text-[var(--mg-text-secondary)]">Kirish Vaqti:</span>
+                <span className="font-semibold text-[var(--mg-text-primary)]">
                   {new Date(selectedSession.entry_time).toLocaleString()}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400">Chiqish Vaqti:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+              <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                <span className="text-[var(--mg-text-secondary)]">Chiqish Vaqti:</span>
+                <span className="font-semibold text-[var(--mg-text-primary)]">
                   {selectedSession.exit_time ? new Date(selectedSession.exit_time).toLocaleString() : 'Hali ichkarida'}
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400">Turish Davomiyligi:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+              <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                <span className="text-[var(--mg-text-secondary)]">Turish Davomiyligi:</span>
+                <span className="font-semibold text-[var(--mg-text-primary)]">
                   {selectedSession.duration_min} daqiqa
                 </span>
               </div>
 
               {selectedSession.client && (
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400">Biriktirilgan Mijoz:</span>
-                  <span className="font-semibold text-indigo-400">
+                <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                  <span className="text-[var(--mg-text-secondary)]">Biriktirilgan Mijoz:</span>
+                  <span className="font-semibold text-[var(--mg-info)]">
                     {selectedSession.client.full_name} ({selectedSession.client.discount_type})
                   </span>
                 </div>
               )}
 
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400">Hisoblangan Asosiy Summa:</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+              <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                <span className="text-[var(--mg-text-secondary)]">Hisoblangan Asosiy Summa:</span>
+                <span className="font-semibold text-[var(--mg-text-primary)]">
                   {selectedSession.calculated_fee.toLocaleString()} so'm
                 </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400">Chegirma:</span>
-                <span className="font-semibold text-amber-500">
+              <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
+                <span className="text-[var(--mg-text-secondary)]">Chegirma:</span>
+                <span className="font-semibold text-[var(--mg-warning)]">
                   -{selectedSession.discount_amount.toLocaleString()} so'm
                 </span>
               </div>
-              <div className="flex justify-between py-2 bg-slate-50 dark:bg-slate-800/60 px-3 rounded-xl">
-                <span className="font-bold text-slate-700 dark:text-slate-300">Yakuniy To'lov:</span>
-                <span className="font-black text-emerald-500 text-sm">
+              <div className="flex justify-between py-2.5 bg-[var(--mg-surface-2)] px-3.5 rounded-xl border border-[var(--mg-border)]">
+                <span className="font-bold text-[var(--mg-text-primary)]">Yakuniy To'lov:</span>
+                <span className="font-black text-[var(--mg-success)] text-sm">
                   {selectedSession.final_fee.toLocaleString()} so'm
                 </span>
               </div>
+
+              {/* If Session is ACTIVE, Operator can manually close */}
+              {selectedSession.status === 'ACTIVE' && (
+                <div className="space-y-3 pt-3 border-t border-[var(--mg-border)]">
+                  <div className="text-xs font-semibold text-[var(--mg-text-primary)]">
+                    Operator Amallari (Qo'lda Boshqarish)
+                  </div>
+                  <div>
+                    <button
+                      onClick={handleRecalculate}
+                      disabled={actionLoading}
+                      className="mg-btn mg-btn-secondary !h-8 !text-xs mb-2"
+                    >
+                      Summani Qayta Hisoblash
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={manualCloseReason}
+                      onChange={(e) => setManualCloseReason(e.target.value)}
+                      placeholder="Qo'lda yopish sababi (masalan: tizim sinovi)..."
+                      className="mg-form-input"
+                    />
+                    <button
+                      onClick={handleManualClose}
+                      disabled={actionLoading}
+                      className="mg-btn mg-btn-danger w-full font-bold"
+                    >
+                      Sessiyani Qo'lda Yakunlash (Yopish)
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* If Session is ACTIVE, Operator can manually close */}
-            {selectedSession.status === 'ACTIVE' && (
-              <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800 mb-6">
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Operator Amallari (Qo'lda Boshqarish)
-                </div>
-                <div className="flex space-x-2">
-                  <button
-                    onClick={handleRecalculate}
-                    disabled={actionLoading}
-                    className="py-2 px-3 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
-                  >
-                    Summani Qayta Hisoblash
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <input
-                    type="text"
-                    value={manualCloseReason}
-                    onChange={(e) => setManualCloseReason(e.target.value)}
-                    placeholder="Qo'lda yopish sababi (masalan: tizim sinovi)..."
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs mb-2 text-slate-900 dark:text-white"
-                  />
-                  <button
-                    onClick={handleManualClose}
-                    disabled={actionLoading}
-                    className="w-full py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
-                  >
-                    Sessiyani Qo'lda Yakunlash (Yopish)
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => setSelectedSession(null)}
-              className="w-full py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Yopish
-            </button>
+            <div className="mg-modal-footer">
+              <button
+                onClick={() => setSelectedSession(null)}
+                className="mg-btn mg-btn-secondary w-full"
+              >
+                Yopish
+              </button>
+            </div>
           </div>
         </div>
       )}
