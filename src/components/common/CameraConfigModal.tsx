@@ -44,6 +44,7 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
   if (!isOpen) return null;
 
   const presets = [
+    { name: 'Telefon (IP Webcam :8080)', url: 'rtsp://10.80.113.163:8080/h264_ulaw.sdp' },
     { name: 'Hikvision', url: 'rtsp://admin:admin123@192.168.1.64:554/Streaming/Channels/101' },
     { name: 'Dahua', url: 'rtsp://admin:admin123@192.168.1.108:554/cam/realmonitor?channel=1&subtype=0' },
     { name: 'Uniview', url: 'rtsp://admin:admin123@192.168.1.50:554/live/ch0' },
@@ -65,6 +66,9 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
         body: JSON.stringify({ rtsp_url: rtspUrl }),
       });
       const data = await res.json();
+      if (data.effective_url && data.effective_url !== rtspUrl) {
+        setRtspUrl(data.effective_url);
+      }
       setTestResult({
         success: data.success,
         message: data.message || (data.success ? "RTSP ulanishi muvaffaqiyatli!" : "Ulanib bo'lmadi"),
@@ -228,11 +232,10 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
             <label className="mg-form-label">
               Video Manbasi Turi (Source Mode)
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'RTSP', label: 'Jonli RTSP', icon: Wifi },
                 { id: 'VIDEO_FILE', label: 'MP4 Video', icon: Video },
-                { id: 'SYNTHETIC', label: 'Simulyator', icon: Radio },
               ].map((m) => {
                 const Icon = m.icon;
                 return (
@@ -358,19 +361,6 @@ export const CameraConfigModal: React.FC<CameraConfigModalProps> = ({
                   <span>{uploadSuccess}</span>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Mode 3: Synthetic Simulator */}
-          {mode === 'SYNTHETIC' && (
-            <div className="p-4 rounded-2xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-primary)] space-y-1.5">
-              <div className="font-bold flex items-center gap-1.5 text-[var(--mg-success)]">
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Simulyator Rejimi (Kamerasiz Sinov)</span>
-              </div>
-              <p className="text-[11px] text-[var(--mg-text-secondary)]">
-                Ushbu rejimda parking-capture-service ichki kadr generatori orqali sun'iy avtomobillar harakatini simulyatsiya qiladi va haqiqiy kamera ulanmagan vaqtda test qilish imkonini beradi.
-              </p>
             </div>
           )}
 

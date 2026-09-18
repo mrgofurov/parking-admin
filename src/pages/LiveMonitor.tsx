@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { Barrier, ParkingSession } from '../types';
 import { PlateBadge } from '../components/common/PlateBadge';
@@ -6,23 +6,15 @@ import { useWebSocket } from '../context/WebSocketContext';
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  ShieldAlert,
   CheckCircle2,
   Lock,
   Unlock,
   CreditCard,
-  Zap,
   RefreshCw,
   Camera,
-  AlertTriangle,
-  Upload,
-  Play,
-  Sparkles,
-  Eye,
-  Image as ImageIcon,
-  Sliders,
-  X,
   Settings,
+  Film,
+  X,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
@@ -34,41 +26,34 @@ interface CaptureCameraInfo {
   fps: number;
   status: string;
   state: string;
-  last_recognition: string;
+  current_video?: string;
+  last_recognition?: string;
+}
+
+interface VideoFileItem {
+  filename: string;
+  full_path: string;
+  size_mb: number;
 }
 
 export const LiveMonitor: React.FC = () => {
   const [barriers, setBarriers] = useState<Barrier[]>([]);
   const [captureCameras, setCaptureCameras] = useState<CaptureCameraInfo[]>([]);
+  const [availableVideos, setAvailableVideos] = useState<VideoFileItem[]>([]);
   const [entrySession, setEntrySession] = useState<ParkingSession | null>(null);
   const [exitSession, setExitSession] = useState<ParkingSession | null>(null);
   const [liveLogs, setLiveLogs] = useState<any[]>([]);
-
-  // Video view mode: 'STREAM' (live video from capture service) or 'SNAPSHOT'
-  const [viewMode, setViewMode] = useState<'STREAM' | 'SNAPSHOT'>('STREAM');
   const [streamVersion, setStreamVersion] = useState(Date.now());
+  const [switchingVideo, setSwitchingVideo] = useState<{ [key: string]: boolean }>({});
 
   // Camera Configuration Modal State (RTSP / Real Video)
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [configTargetCam, setConfigTargetCam] = useState<'cam-entry' | 'cam-exit'>('cam-entry');
 
-  // Simulation Form
-  const [simPlate, setSimPlate] = useState('01A777AA');
-  const [simCam, setSimCam] = useState<'cam-entry' | 'cam-exit'>('cam-entry');
-  const [simLoading, setSimLoading] = useState(false);
-  const [simSuccessMsg, setSimSuccessMsg] = useState<string | null>(null);
-
   // Payment Modal State
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'QR'>('CASH');
   const [processingPayment, setProcessingPayment] = useState(false);
-
-  // Test Image OCR Modal State
-  const [showOcrModal, setShowOcrModal] = useState(false);
-  const [ocrTesting, setOcrTesting] = useState(false);
-  const [ocrResult, setOcrResult] = useState<any | null>(null);
-  const [ocrPreviewUrl, setOcrPreviewUrl] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { lastEvent } = useWebSocket();
 
@@ -91,39 +76,73 @@ export const LiveMonitor: React.FC = () => {
         setCaptureCameras(data.data);
       }
     } catch (err) {
-      // Capture service might be offline or still starting
+      // Capture service might still be connecting
+    }
+  };
+
+  const fetchAvailableVideos = async () => {
+    try {
+      const res = await fetch('/capture-api/videos');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        setAvailableVideos(data.data);
+      }
+    } catch (err) {
+      // Capture service endpoint error
     }
   };
 
   useEffect(() => {
     fetchBarriers();
     fetchCaptureCameras();
-    const interval = setInterval(fetchCaptureCameras, 2000);
+    fetchAvailableVideos();
+    const interval = setInterval(fetchCaptureCameras, 2500);
     return () => clearInterval(interval);
   }, []);
 
-  // Listen to WebSocket events
+  // Listen to WebSocket events from Go backend
   useEffect(() => {
     if (!lastEvent) return;
 
     if (lastEvent.type === 'VEHICLE_ENTRY') {
       const sess = lastEvent.payload as ParkingSession;
       setEntrySession(sess);
+      // Lift entry barrier visualization smoothly
+      setBarriers((prev) =>
+        prev.map((b) => (b.direction === 'ENTRY' ? { ...b, status: 'OPEN' } : b))
+      );
+      // Auto-lower barrier after 8 seconds
+      setTimeout(() => {
+        setBarriers((prev) =>
+          prev.map((b) => (b.direction === 'ENTRY' ? { ...b, status: 'CLOSED' } : b))
+        );
+      }, 8000);
+
       setLiveLogs((prev) => [
         {
           id: Math.random().toString(),
           time: new Date(),
           type: 'ENTRY',
           plate: sess.plate_number,
-          text: `Avtomobil kirdi (Sessiya: ${sess.session_code})`,
+          text: `Avtomobil kirdi (Sessiya: ${sess.session_code}) - Shlagbaum ochildi`,
         },
-        ...prev.slice(0, 19),
+        ...prev.slice(0, 24),
       ]);
     } else if (lastEvent.type === 'VEHICLE_EXIT') {
       const sess = lastEvent.payload as ParkingSession;
       setExitSession(sess);
       if (sess.final_fee > 0 && sess.status === 'ACTIVE') {
         setShowPaymentModal(true);
+      } else {
+        // Free or paid, lift exit barrier
+        setBarriers((prev) =>
+          prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'OPEN' } : b))
+        );
+        setTimeout(() => {
+          setBarriers((prev) =>
+            prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'CLOSED' } : b))
+          );
+        }, 8000);
       }
       setLiveLogs((prev) => [
         {
@@ -131,36 +150,66 @@ export const LiveMonitor: React.FC = () => {
           time: new Date(),
           type: 'EXIT',
           plate: sess.plate_number,
-          text: `Avtomobil chiqmoqda. To'lov: ${sess.final_fee > 0 ? sess.final_fee.toLocaleString() + " so'm" : "Bepul"}`,
+          text: `Avtomobil chiqmoqda. To'lov: ${
+            sess.final_fee > 0 ? sess.final_fee.toLocaleString() + " so'm" : "Bepul"
+          }`,
         },
-        ...prev.slice(0, 19),
+        ...prev.slice(0, 24),
       ]);
     } else if (lastEvent.type === 'BARRIER_STATUS') {
       const p = lastEvent.payload;
       setBarriers((prev) =>
-        prev.map((b) => (b.id === p.barrier_id ? { ...b, status: p.status } : b))
+        prev.map((b) =>
+          b.id === p.barrier_id || (p.direction && b.direction === p.direction)
+            ? { ...b, status: p.status }
+            : b
+        )
       );
     } else if (lastEvent.type === 'PAYMENT_SUCCESS') {
       setShowPaymentModal(false);
+      // Lift exit barrier on successful payment
+      setBarriers((prev) =>
+        prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'OPEN' } : b))
+      );
+      setTimeout(() => {
+        setBarriers((prev) =>
+          prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'CLOSED' } : b))
+        );
+      }, 8000);
       try {
         confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
       } catch (e) {}
     }
   }, [lastEvent]);
 
+  // Handle dynamic video switching from test-videos/
+  const handleSwitchVideo = async (cameraId: string, videoFilename: string) => {
+    if (!videoFilename) return;
+    setSwitchingVideo((prev) => ({ ...prev, [cameraId]: true }));
+    try {
+      const res = await fetch(`/capture-api/cameras/${cameraId}/switch-video`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ video_filename: videoFilename }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStreamVersion(Date.now());
+        await fetchCaptureCameras();
+      } else {
+        alert(data.message || "Videoni almashtirishda xatolik");
+      }
+    } catch (err) {
+      alert("Capture service bilan aloqa xatoligi");
+    } finally {
+      setSwitchingVideo((prev) => ({ ...prev, [cameraId]: false }));
+    }
+  };
+
   // Barrier Actions
   const handleOpenBarrier = async (barrierId: string) => {
     try {
       await api.post(`/barriers/${barrierId}/open`, { reason: "Operator tomonidan ochildi" });
-      fetchBarriers();
-    } catch (err) {
-      alert("Xatolik yuz berdi");
-    }
-  };
-
-  const handleCloseBarrier = async (barrierId: string) => {
-    try {
-      await api.post(`/barriers/${barrierId}/close`);
       fetchBarriers();
     } catch (err) {
       alert("Xatolik yuz berdi");
@@ -173,42 +222,6 @@ export const LiveMonitor: React.FC = () => {
       fetchBarriers();
     } catch (err) {
       alert("Xatolik yuz berdi");
-    }
-  };
-
-  // Run Real Edge Capture Simulation
-  const handleRunCaptureSimulation = async () => {
-    setSimLoading(true);
-    setSimSuccessMsg(null);
-    try {
-      const res = await fetch(`/capture-api/cameras/${simCam}/inject-plate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plate_number: simPlate }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSimSuccessMsg(`Avtomobil (${simPlate}) ${simCam === 'cam-entry' ? 'Kirish' : 'Chiqish'} kamerasiga kirdi! Video oqimini kuzating.`);
-        setStreamVersion(Date.now());
-        setTimeout(() => setSimSuccessMsg(null), 8000);
-      } else {
-        alert(data.message || "Xatolik yuz berdi");
-      }
-    } catch (err: any) {
-      // Fallback to backend direct simulate if capture API unreachable
-      try {
-        await api.post('/anpr/simulate', {
-          plate_number: simPlate,
-          direction: simCam === 'cam-entry' ? 'ENTRY' : 'EXIT',
-        });
-        setSimSuccessMsg(`Backend orqali sinov signali yuborildi: ${simPlate}`);
-        setTimeout(() => setSimSuccessMsg(null), 5000);
-      } catch (bErr: any) {
-        alert(bErr.response?.data?.message || 'Xatolik yuz berdi');
-      }
-    } finally {
-      setSimLoading(false);
-      fetchBarriers();
     }
   };
 
@@ -230,36 +243,6 @@ export const LiveMonitor: React.FC = () => {
     }
   };
 
-  // Test Image Upload & OCR
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setOcrPreviewUrl(URL.createObjectURL(file));
-    setOcrTesting(true);
-    setOcrResult(null);
-
-    const fd = new FormData();
-    fd.append('image', file);
-
-    try {
-      const res = await fetch('/capture-api/cameras/cam-entry/test-image', {
-        method: 'POST',
-        body: fd,
-      });
-      const data = await res.json();
-      if (data.success) {
-        setOcrResult(data.data);
-      } else {
-        alert(data.message || "OCR tahlilida xatolik");
-      }
-    } catch (err) {
-      alert("Rasmni yuklashda xatolik yuz berdi");
-    } finally {
-      setOcrTesting(false);
-    }
-  };
-
   const entryBarrier = barriers.find((b) => b.direction === 'ENTRY') || {
     id: 'entry-barrier',
     name: 'Kirish Shlagbaumi',
@@ -278,22 +261,22 @@ export const LiveMonitor: React.FC = () => {
 
   const entryCaptureCam = captureCameras.find((c) => c.id === 'cam-entry') || {
     id: 'cam-entry',
-    name: 'Kirish Yo\'lagi Kamerasi',
+    name: "Kirish Yo'lagi (Lane 1)",
     direction: 'ENTRY',
-    fps: 8,
+    fps: 0,
     status: 'ONLINE',
-    state: 'IDLE',
-    last_recognition: '01A777AA',
+    state: 'ACTIVE',
+    current_video: '',
   };
 
   const exitCaptureCam = captureCameras.find((c) => c.id === 'cam-exit') || {
     id: 'cam-exit',
-    name: 'Chiqish Yo\'lagi Kamerasi',
+    name: "Chiqish Yo'lagi (Lane 2)",
     direction: 'EXIT',
-    fps: 8,
+    fps: 0,
     status: 'ONLINE',
-    state: 'IDLE',
-    last_recognition: '01A777AA',
+    state: 'ACTIVE',
+    current_video: '',
   };
 
   return (
@@ -307,16 +290,16 @@ export const LiveMonitor: React.FC = () => {
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[var(--mg-success)]"></span>
             </span>
             <h1 className="text-2xl font-bold tracking-tight text-[var(--mg-text-primary)]">
-              Jonli Monitor & Edge ANPR Nazorati
+              Jonli Monitor & ANPR Nazorat Markazi
             </h1>
           </div>
           <p className="text-xs text-[var(--mg-text-secondary)] mt-1">
-            <span className="font-semibold text-[var(--mg-text-primary)]">parking-capture-service</span> (Edge OCR) va markaziy backend integratsiyasi
+            <span className="font-semibold text-[var(--mg-text-primary)]">parking-capture-service (Python AI)</span> • Avtomobil va davlat raqamlarini real vaqtda aniqlash
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
-          {/* Real RTSP Camera & Video Config Modal Button */}
+          {/* Camera Config Modal Button */}
           <button
             onClick={() => {
               setConfigTargetCam('cam-entry');
@@ -328,21 +311,13 @@ export const LiveMonitor: React.FC = () => {
             <span>Kamera & RTSP Ulanishi</span>
           </button>
 
-          {/* OCR Test Modal Button */}
-          <button
-            onClick={() => setShowOcrModal(true)}
-            className="mg-btn mg-btn-secondary"
-          >
-            <Upload className="w-4 h-4 text-[var(--mg-text-secondary)]" />
-            <span>Rasm Yuklab OCR Sinash</span>
-          </button>
-
           {/* Refresh Stream Button */}
           <button
             onClick={() => {
               setStreamVersion(Date.now());
               fetchBarriers();
               fetchCaptureCameras();
+              fetchAvailableVideos();
             }}
             className="mg-btn mg-btn-secondary"
           >
@@ -355,7 +330,7 @@ export const LiveMonitor: React.FC = () => {
       {/* DUAL LANE CONTROL SYSTEM */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ===================== LANE 1: ENTRY ===================== */}
-        <div className="mg-card !p-0 overflow-hidden flex flex-col">
+        <div className="mg-card !p-0 overflow-hidden flex flex-col shadow-sm">
           {/* Lane Header */}
           <div className="px-5 py-3.5 bg-[var(--mg-surface-2)] border-b border-[var(--mg-border)] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -383,7 +358,7 @@ export const LiveMonitor: React.FC = () => {
                 title="Kirish kamerasini sozlash (RTSP / Video)"
               >
                 <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">RTSP Sozlash</span>
+                <span className="hidden sm:inline">RTSP</span>
               </button>
 
               <div
@@ -394,32 +369,57 @@ export const LiveMonitor: React.FC = () => {
                 } !text-xs font-bold`}
               >
                 {entryBarrier.status === 'OPEN' ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                <span>{entryBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+                <span>{entryBarrier.status === 'OPEN' ? 'OCHIQ' : 'YOPIQ'}</span>
               </div>
             </div>
           </div>
 
-          <div className="p-5 space-y-5 flex-1 flex flex-col justify-between">
-            {/* Real Live Video Feed from parking-capture-service */}
-            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[220px] group">
+          <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            {/* Real Video Selector from test-videos/ */}
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
+                <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
+                <span>Test Videosi:</span>
+              </div>
+              <select
+                value={entryCaptureCam.current_video || ''}
+                onChange={(e) => handleSwitchVideo('cam-entry', e.target.value)}
+                disabled={switchingVideo['cam-entry']}
+                className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
+              >
+                {availableVideos.map((v) => (
+                  <option key={v.filename} value={v.filename}>
+                    {v.filename} ({v.size_mb} MB)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
+            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[260px] group shadow-inner">
               <img
                 src={`/capture-api/cameras/cam-entry/stream?v=${streamVersion}`}
                 alt="Kirish Yo'lagi Jonli Video Kamera"
-                className="w-full h-[220px] object-cover"
+                className="w-full h-[260px] object-contain bg-black"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-entry/snapshot?v=${Date.now()}`;
                 }}
               />
 
               {/* Edge Telemetry Badge Overlay */}
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>EDGE CV • {entryCaptureCam.state}</span>
+                <span>EDGE AI CV • {entryCaptureCam.state}</span>
               </div>
 
-              <div className="absolute bottom-3 right-3 flex items-center gap-1.5 text-[10px] font-bold text-emerald-400 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-lg border border-emerald-500/30">
-                <span>Multi-Frame OCR: 3 Frames</span>
-              </div>
+              {entryCaptureCam.last_recognition && (
+                <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 bg-black/85 backdrop-blur-md px-3 py-1 rounded-lg border border-emerald-500/40">
+                  <span>Oxirgi:</span>
+                  <span className="font-mono text-white bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                    {entryCaptureCam.last_recognition}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Detection Summary if car entered */}
@@ -443,14 +443,21 @@ export const LiveMonitor: React.FC = () => {
             {/* Physical Barrier Visualization */}
             <div className="p-4 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
               <div className="text-xs font-semibold text-[var(--mg-text-secondary)] mb-3 flex items-center justify-between">
-                <span>Shlagbaum Holati Simulyatori</span>
-                <span className="text-[11px] text-[var(--mg-text-muted)]">Avto-yopilish: {entryBarrier.auto_close_sec || 10}s</span>
+                <span>Shlagbaum Holati</span>
+                <span className="text-[11px] text-[var(--mg-text-muted)]">
+                  Avto-yopilish: {entryBarrier.auto_close_sec || 10}s
+                </span>
               </div>
 
-              {/* Graphic Shlagbaum Graphic */}
               <div className="h-14 relative flex items-center px-4 bg-slate-900 rounded-xl overflow-hidden">
                 <div className="w-5 h-10 bg-amber-500 rounded-sm shadow-md flex items-center justify-center z-10">
-                  <div className={`w-2.5 h-2.5 rounded-full ${entryBarrier.status === 'OPEN' ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80' : 'bg-rose-500'}`}></div>
+                  <div
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      entryBarrier.status === 'OPEN'
+                        ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80'
+                        : 'bg-rose-500'
+                    }`}
+                  ></div>
                 </div>
 
                 <div
@@ -493,7 +500,7 @@ export const LiveMonitor: React.FC = () => {
         </div>
 
         {/* ===================== LANE 2: EXIT ===================== */}
-        <div className="mg-card !p-0 overflow-hidden flex flex-col">
+        <div className="mg-card !p-0 overflow-hidden flex flex-col shadow-sm">
           {/* Lane Header */}
           <div className="px-5 py-3.5 bg-[var(--mg-surface-2)] border-b border-[var(--mg-border)] flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -521,7 +528,7 @@ export const LiveMonitor: React.FC = () => {
                 title="Chiqish kamerasini sozlash (RTSP / Video)"
               >
                 <Settings className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">RTSP Sozlash</span>
+                <span className="hidden sm:inline">RTSP</span>
               </button>
 
               <div
@@ -532,32 +539,57 @@ export const LiveMonitor: React.FC = () => {
                 } !text-xs font-bold`}
               >
                 {exitBarrier.status === 'OPEN' ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
-                <span>{exitBarrier.status === 'OPEN' ? 'OCHIQ (OPEN)' : 'YOPIQ (CLOSED)'}</span>
+                <span>{exitBarrier.status === 'OPEN' ? 'OCHIQ' : 'YOPIQ'}</span>
               </div>
             </div>
           </div>
 
-          <div className="p-5 space-y-5 flex-1 flex flex-col justify-between">
-            {/* Real Live Video Feed from parking-capture-service */}
-            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[220px] group">
+          <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+            {/* Real Video Selector from test-videos/ */}
+            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
+                <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
+                <span>Test Videosi:</span>
+              </div>
+              <select
+                value={exitCaptureCam.current_video || ''}
+                onChange={(e) => handleSwitchVideo('cam-exit', e.target.value)}
+                disabled={switchingVideo['cam-exit']}
+                className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
+              >
+                {availableVideos.map((v) => (
+                  <option key={v.filename} value={v.filename}>
+                    {v.filename} ({v.size_mb} MB)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
+            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[260px] group shadow-inner">
               <img
                 src={`/capture-api/cameras/cam-exit/stream?v=${streamVersion}`}
                 alt="Chiqish Yo'lagi Jonli Video Kamera"
-                className="w-full h-[220px] object-cover"
+                className="w-full h-[260px] object-contain bg-black"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-exit/snapshot?v=${Date.now()}`;
                 }}
               />
 
               {/* Edge Telemetry Badge Overlay */}
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
+              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
                 <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
-                <span>EDGE CV • {exitCaptureCam.state}</span>
+                <span>EDGE AI CV • {exitCaptureCam.state}</span>
               </div>
 
-              <div className="absolute bottom-3 right-3 flex items-center gap-1.5 text-[10px] font-bold text-blue-400 bg-black/75 backdrop-blur-md px-2.5 py-1 rounded-lg border border-blue-500/30">
-                <span>Multi-Frame OCR: 3 Frames</span>
-              </div>
+              {exitCaptureCam.last_recognition && (
+                <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-[11px] font-bold text-blue-300 bg-black/85 backdrop-blur-md px-3 py-1 rounded-lg border border-blue-500/40">
+                  <span>Oxirgi:</span>
+                  <span className="font-mono text-white bg-blue-950/80 px-1.5 py-0.5 rounded border border-blue-500/30">
+                    {exitCaptureCam.last_recognition}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Exit Session Payment Details */}
@@ -568,15 +600,19 @@ export const LiveMonitor: React.FC = () => {
                     Chiqishdagi Avtomobil
                   </div>
                   <div className="flex items-center gap-3 text-xs mt-0.5">
-                    <span className="text-[var(--mg-text-secondary)]">Vaqt: <b className="text-[var(--mg-text-primary)]">{exitSession.duration_min} daq</b></span>
-                    <span className="text-[var(--mg-text-secondary)]">To'lov: <b className="text-[var(--mg-success)] text-sm">{exitSession.final_fee.toLocaleString()} so'm</b></span>
+                    <span className="text-[var(--mg-text-secondary)]">
+                      Vaqt: <b className="text-[var(--mg-text-primary)]">{exitSession.duration_min} daq</b>
+                    </span>
+                    <span className="text-[var(--mg-text-secondary)]">
+                      To'lov: <b className="text-[var(--mg-success)] text-sm">{exitSession.final_fee.toLocaleString()} so'm</b>
+                    </span>
                   </div>
                 </div>
                 <PlateBadge plate={exitSession.plate_number} size="md" />
               </div>
             ) : (
               <div className="p-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-muted)] text-center">
-                Chiqishda avtomobil kutilmoqda (ANPR faol)...
+                Chiqishda avtomobil harakati kutilmoqda (ANPR faol)...
               </div>
             )}
 
@@ -584,12 +620,20 @@ export const LiveMonitor: React.FC = () => {
             <div className="p-4 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
               <div className="text-xs font-semibold text-[var(--mg-text-secondary)] mb-3 flex items-center justify-between">
                 <span>Chiqish Shlagbaumi Holati</span>
-                <span className="text-[11px] text-[var(--mg-text-muted)]">Avto-yopilish: {exitBarrier.auto_close_sec || 10}s</span>
+                <span className="text-[11px] text-[var(--mg-text-muted)]">
+                  Avto-yopilish: {exitBarrier.auto_close_sec || 10}s
+                </span>
               </div>
 
               <div className="h-14 relative flex items-center px-4 bg-slate-900 rounded-xl overflow-hidden">
                 <div className="w-5 h-10 bg-amber-500 rounded-sm shadow-md flex items-center justify-center z-10">
-                  <div className={`w-2.5 h-2.5 rounded-full ${exitBarrier.status === 'OPEN' ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80' : 'bg-rose-500'}`}></div>
+                  <div
+                    className={`w-2.5 h-2.5 rounded-full ${
+                      exitBarrier.status === 'OPEN'
+                        ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80'
+                        : 'bg-rose-500'
+                    }`}
+                  ></div>
                 </div>
                 <div
                   className={`h-2.5 bg-repeating-linear-gradient flex-1 origin-left transition-all duration-700 rounded-r-md ${
@@ -641,266 +685,73 @@ export const LiveMonitor: React.FC = () => {
         </div>
       </div>
 
-      {/* VIRTUAL TEST CONTROLLER & LIVE ACTIVITY LOG */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Interactive Edge Capture Service Simulation */}
-        <div className="mg-card flex flex-col justify-between">
+      {/* LIVE ACTIVITY LOG (FULL WIDTH PRODUCTION DASHBOARD) */}
+      <div className="mg-card flex flex-col shadow-sm">
+        <div className="flex items-center justify-between mb-4">
           <div>
-            <div className="flex items-center gap-2 text-[var(--mg-text-primary)] mb-2">
-              <Zap className="w-5 h-5 text-[var(--mg-text-primary)]" />
-              <h3 className="text-[14px] font-bold text-[var(--mg-text-primary)]">
-                Kamera ANPR Sinov Paneli
-              </h3>
-            </div>
-            <p className="text-xs text-[var(--mg-text-secondary)] mb-4">
-              Avtomobilni kamerasiga yuborib, uning kadrda harakatlanishi, virtual chiziqni kesishi va OCR qilinishini jonli tomosha qiling:
+            <h3 className="text-[14px] font-bold text-[var(--mg-text-primary)]">
+              Jonli Hodisalar Jurnali (Real-time Activity Log)
+            </h3>
+            <p className="text-xs text-[var(--mg-text-secondary)]">
+              Markaziy backend va Edge ANPR kameralari orqali qayd etilgan hodisalar oqimi
             </p>
-
-            {simSuccessMsg && (
-              <div className="mb-4 p-3 rounded-xl bg-[var(--mg-success-light)] border border-[var(--mg-success)] text-[var(--mg-success)] text-xs font-semibold animate-in fade-in">
-                {simSuccessMsg}
-              </div>
-            )}
-
-            <div className="space-y-4">
-              {/* Quick Select Plate Pills */}
-              <div>
-                <label className="mg-form-label !text-[11px] uppercase tracking-wider">
-                  Tezkor Sinov Raqamlari
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    { plate: '01A777AA', label: 'VIP (100% Bepul)' },
-                    { plate: '01B123BB', label: 'Standart Tarif' },
-                    { plate: '01C999CC', label: '3 Soat Bepul' },
-                    { plate: '01M999MM', label: 'Kassa Sinovi' },
-                  ].map((item) => (
-                    <button
-                      key={item.plate}
-                      type="button"
-                      onClick={() => setSimPlate(item.plate)}
-                      className={`p-2 rounded-xl text-left border transition-all cursor-pointer ${
-                        simPlate === item.plate
-                          ? 'border-[var(--mg-accent)] bg-[var(--mg-surface-2)] text-[var(--mg-text-primary)] font-bold shadow-xs'
-                          : 'border-[var(--mg-border)] bg-[var(--mg-surface)] hover:bg-[var(--mg-surface-2)] text-[var(--mg-text-secondary)]'
-                      }`}
-                    >
-                      <div className="font-mono font-bold text-xs">{item.plate}</div>
-                      <div className="text-[10px] text-[var(--mg-text-muted)]">{item.label}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="mg-form-label">Qo'lda Raqam Kiritish</label>
-                <input
-                  type="text"
-                  value={simPlate}
-                  onChange={(e) => setSimPlate(e.target.value.toUpperCase())}
-                  className="mg-form-input font-mono text-sm font-bold uppercase text-center"
-                  placeholder="01A123BC"
-                />
-              </div>
-
-              <div>
-                <label className="mg-form-label">Sinov Yo'lagi Kamerasi</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSimCam('cam-entry')}
-                    className={`mg-btn !h-9 !text-xs ${
-                      simCam === 'cam-entry'
-                        ? 'mg-btn-primary'
-                        : 'mg-btn-secondary'
-                    }`}
-                  >
-                    Kirish (cam-entry)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSimCam('cam-exit')}
-                    className={`mg-btn !h-9 !text-xs ${
-                      simCam === 'cam-exit'
-                        ? 'mg-btn-primary'
-                        : 'mg-btn-secondary'
-                    }`}
-                  >
-                    Chiqish (cam-exit)
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
-
-          <button
-            onClick={handleRunCaptureSimulation}
-            disabled={simLoading}
-            className="mg-btn mg-btn-primary w-full !h-11 mt-6 font-bold"
-          >
-            <Play className="w-4 h-4" />
-            <span>{simLoading ? 'Kameraga Yuborilmoqda...' : 'Kameraga Mashinani Harakatlantirish'}</span>
-          </button>
+          <span className="mg-badge mg-badge-success">
+            <span className="mg-badge-dot"></span>
+            <span>Real-time Faol</span>
+          </span>
         </div>
 
-        {/* Right: Live Event Logs (2 cols) */}
-        <div className="lg:col-span-2 mg-card flex flex-col">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-[14px] font-bold text-[var(--mg-text-primary)]">
-                Jonli Hodisalar Jurnali (Live Log)
-              </h3>
-              <p className="text-xs text-[var(--mg-text-secondary)]">WebSocket va Edge ANPR hodisalari oqimi</p>
-            </div>
-            <span className="mg-badge mg-badge-success">
-              <span className="mg-badge-dot"></span>
-              <span>Faol</span>
-            </span>
-          </div>
-
-          <div className="space-y-2 flex-1 overflow-y-auto max-h-72 pr-1">
-            {liveLogs.length > 0 ? (
-              liveLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-3 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`p-1.5 rounded-lg ${
-                        log.type === 'ENTRY'
-                          ? 'bg-[var(--mg-success-light)] text-[var(--mg-success)]'
-                          : 'bg-[var(--mg-info-light)] text-[var(--mg-info)]'
-                      }`}
-                    >
-                      {log.type === 'ENTRY' ? <ArrowDownLeft className="w-4 h-4" /> : <ArrowUpRight className="w-4 h-4" />}
-                    </span>
-                    <PlateBadge plate={log.plate} size="sm" />
-                    <span className="text-[var(--mg-text-primary)] font-medium">{log.text}</span>
-                  </div>
-                  <span className="text-[11px] text-[var(--mg-text-muted)]">
-                    {new Date(log.time).toLocaleTimeString()}
+        <div className="space-y-2 flex-1 overflow-y-auto max-h-80 pr-1">
+          {liveLogs.length > 0 ? (
+            liveLogs.map((log) => (
+              <div
+                key={log.id}
+                className="p-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between text-xs transition-all hover:bg-[var(--mg-surface)]"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span
+                    className={`p-2 rounded-lg ${
+                      log.type === 'ENTRY'
+                        ? 'bg-[var(--mg-success-light)] text-[var(--mg-success)]'
+                        : 'bg-[var(--mg-info-light)] text-[var(--mg-info)]'
+                    }`}
+                  >
+                    {log.type === 'ENTRY' ? (
+                      <ArrowDownLeft className="w-4 h-4" />
+                    ) : (
+                      <ArrowUpRight className="w-4 h-4" />
+                    )}
+                  </span>
+                  <PlateBadge plate={log.plate} size="sm" />
+                  <span className="text-[var(--mg-text-primary)] font-medium text-[13px]">
+                    {log.text}
                   </span>
                 </div>
-              ))
-            ) : (
-              <div className="text-center py-16 text-xs text-[var(--mg-text-muted)]">
-                Jonli hodisalar kutilmoqda... Avtomobilni kameraga yuborib ko'ring!
+                <span className="text-[11px] text-[var(--mg-text-muted)] font-mono">
+                  {new Date(log.time).toLocaleTimeString()}
+                </span>
               </div>
-            )}
-          </div>
+            ))
+          ) : (
+            <div className="text-center py-16 text-xs text-[var(--mg-text-muted)] space-y-1">
+              <p className="font-semibold text-[var(--mg-text-secondary)]">
+                Jonli hodisalar kutilmoqda...
+              </p>
+              <p>Avtomobil videoda harakatlanganda bu yerda real vaqtda qayd etiladi.</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* MODAL 1: TEST IMAGE OCR INSPECTOR */}
-      {showOcrModal && (
-        <div className="mg-modal-overlay animate-in fade-in duration-150">
-          <div className="mg-modal w-full max-w-lg">
-            <div className="mg-modal-header">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[var(--mg-text-primary)]" />
-                <h3 className="mg-modal-title">
-                  Rasm Yuklab OCRni Tekshirish
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowOcrModal(false)}
-                className="text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mg-modal-body space-y-5">
-              <p className="text-xs text-[var(--mg-text-secondary)]">
-                Edge mikroxizmati (<code className="text-[var(--mg-text-primary)] font-semibold">parking-capture-service</code>) O'zbekiston davlat raqamlarini qanday o'qishini tekshirish uchun rasm faylini yuklang:
-              </p>
-
-              {/* Upload Dropzone */}
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[var(--mg-border)] hover:border-[var(--mg-text-muted)] rounded-2xl p-6 text-center cursor-pointer transition-all bg-[var(--mg-surface-2)]"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-                <ImageIcon className="w-8 h-8 mx-auto text-[var(--mg-text-muted)] mb-2 opacity-80" />
-                <div className="text-xs font-bold text-[var(--mg-text-primary)]">
-                  Rasm faylini tanlang (JPEG / PNG)
-                </div>
-                <div className="text-[11px] text-[var(--mg-text-muted)] mt-1">
-                  Yoki kompyuteringizdan bu yerga sudrab tashlang
-                </div>
-              </div>
-
-              {/* OCR Testing Spinner */}
-              {ocrTesting && (
-                <div className="text-center py-4 space-y-2">
-                  <RefreshCw className="w-6 h-6 mx-auto text-[var(--mg-text-primary)] animate-spin" />
-                  <div className="text-xs font-semibold text-[var(--mg-text-secondary)]">
-                    Laplacian ravshanlik, kontrast va davlat raqami o'qilmoqda...
-                  </div>
-                </div>
-              )}
-
-              {/* OCR Results Display */}
-              {ocrResult && (
-                <div className="p-4 rounded-2xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] space-y-3 animate-in fade-in">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[var(--mg-text-secondary)] uppercase">
-                      Aniqlangan Davlat Raqami:
-                    </span>
-                    <PlateBadge plate={ocrResult.plate_number} size="lg" />
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--mg-border)] text-center">
-                    <div className="p-2 rounded-xl bg-[var(--mg-surface)] border border-[var(--mg-border)]">
-                      <div className="text-[10px] text-[var(--mg-text-muted)]">Ishonchlilik</div>
-                      <div className="text-xs font-bold text-[var(--mg-success)]">{(ocrResult.confidence * 100).toFixed(1)}%</div>
-                    </div>
-                    <div className="p-2 rounded-xl bg-[var(--mg-surface)] border border-[var(--mg-border)]">
-                      <div className="text-[10px] text-[var(--mg-text-muted)]">Ravshanlik</div>
-                      <div className="text-xs font-bold text-[var(--mg-text-primary)]">{ocrResult.sharpness?.toFixed(1)}</div>
-                    </div>
-                    <div className="p-2 rounded-xl bg-[var(--mg-surface)] border border-[var(--mg-border)]">
-                      <div className="text-[10px] text-[var(--mg-text-muted)]">Kontrast</div>
-                      <div className="text-xs font-bold text-[var(--mg-text-primary)]">{ocrResult.contrast?.toFixed(1)}</div>
-                    </div>
-                    <div className="p-2 rounded-xl bg-[var(--mg-surface)] border border-[var(--mg-border)]">
-                      <div className="text-[10px] text-[var(--mg-text-muted)]">Tezlik</div>
-                      <div className="text-xs font-bold text-[var(--mg-warning)]">{ocrResult.latency_ms} ms</div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="mg-modal-footer">
-              <button
-                onClick={() => setShowOcrModal(false)}
-                className="mg-btn mg-btn-secondary"
-              >
-                Yopish
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: CASHIER PAYMENT MODAL */}
+      {/* CASHIER PAYMENT MODAL */}
       {showPaymentModal && exitSession && (
         <div className="mg-modal-overlay animate-in fade-in duration-150">
           <div className="mg-modal w-full max-w-md">
             <div className="mg-modal-header">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-[var(--mg-text-primary)]" />
-                <h3 className="mg-modal-title">
-                  Chiqish To'lovi Kassasi
-                </h3>
+                <h3 className="mg-modal-title">Chiqish To'lovi Kassasi</h3>
               </div>
               <button
                 onClick={() => setShowPaymentModal(false)}
@@ -929,7 +780,9 @@ export const LiveMonitor: React.FC = () => {
                 )}
                 <div className="flex justify-between text-sm font-bold pt-2 border-t border-[var(--mg-border)]">
                   <span className="text-[var(--mg-text-primary)]">Yakuniy to'lov:</span>
-                  <span className="text-[var(--mg-success)] text-base">{exitSession.final_fee.toLocaleString()} so'm</span>
+                  <span className="text-[var(--mg-success)] text-base">
+                    {exitSession.final_fee.toLocaleString()} so'm
+                  </span>
                 </div>
               </div>
 
@@ -942,9 +795,7 @@ export const LiveMonitor: React.FC = () => {
                       type="button"
                       onClick={() => setPaymentMethod(m)}
                       className={`mg-btn !text-xs font-bold ${
-                        paymentMethod === m
-                          ? 'mg-btn-primary'
-                          : 'mg-btn-secondary'
+                        paymentMethod === m ? 'mg-btn-primary' : 'mg-btn-secondary'
                       }`}
                     >
                       {m === 'CASH' ? 'Naqd' : m === 'CARD' ? 'Karta' : 'Click/Payme'}
@@ -967,14 +818,16 @@ export const LiveMonitor: React.FC = () => {
                 className="mg-btn mg-btn-primary font-bold"
               >
                 <CreditCard className="w-4 h-4" />
-                <span>{processingPayment ? "To'lanmoqda..." : "To'lovni Tasdiqlash & Shlagbaumni Ochish"}</span>
+                <span>
+                  {processingPayment ? "To'lanmoqda..." : "To'lovni Tasdiqlash & Shlagbaumni Ochish"}
+                </span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL 3: REAL CAMERA RTSP & VIDEO CONFIGURATION */}
+      {/* REAL CAMERA RTSP & VIDEO CONFIGURATION MODAL */}
       <CameraConfigModal
         isOpen={showConfigModal}
         defaultCameraId={configTargetCam}
@@ -983,6 +836,7 @@ export const LiveMonitor: React.FC = () => {
           setStreamVersion(Date.now());
           fetchBarriers();
           fetchCaptureCameras();
+          fetchAvailableVideos();
         }}
       />
     </div>
