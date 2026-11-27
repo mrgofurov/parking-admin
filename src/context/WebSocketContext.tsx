@@ -9,12 +9,18 @@ export interface LiveNotification {
   timestamp: Date;
 }
 
+export const TOAST_TTL_MS = 5000;
+
 interface WebSocketContextType {
   isConnected: boolean;
   lastEvent: any;
+  // history for the bell menu (kept until dismissed there)
   notifications: LiveNotification[];
   dismissNotification: (id: string) => void;
   clearNotifications: () => void;
+  // pop-up toasts: auto-hide after TOAST_TTL_MS, one X closes them all
+  toasts: LiveNotification[];
+  dismissAllToasts: () => void;
 }
 
 const WebSocketContext = createContext<WebSocketContextType | undefined>(undefined);
@@ -23,6 +29,23 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isConnected, setIsConnected] = useState(false);
   const [lastEvent, setLastEvent] = useState<any>(null);
   const [notifications, setNotifications] = useState<LiveNotification[]>([]);
+  const [toasts, setToasts] = useState<LiveNotification[]>([]);
+  const toastTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const showToast = (n: LiveNotification) => {
+    setToasts((prev) => [n, ...prev].slice(0, 3));
+    const timer = setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== n.id));
+      toastTimers.current.delete(n.id);
+    }, TOAST_TTL_MS);
+    toastTimers.current.set(n.id, timer);
+  };
+
+  const dismissAllToasts = () => {
+    toastTimers.current.forEach((t) => clearTimeout(t));
+    toastTimers.current.clear();
+    setToasts([]);
+  };
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<any>(null);
 
@@ -80,6 +103,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
           if (notif) {
             setNotifications((prev) => [notif!, ...prev.slice(0, 9)]);
+            showToast(notif);
           }
         } catch (err) {
           console.error('[WS] Parse error', err);
@@ -103,9 +127,11 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     connect();
+    const timers = toastTimers.current;
     return () => {
       if (wsRef.current) wsRef.current.close();
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+      timers.forEach((t) => clearTimeout(t));
     };
   }, []);
 
@@ -123,6 +149,8 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         notifications,
         dismissNotification,
         clearNotifications,
+        toasts,
+        dismissAllToasts,
       }}
     >
       {children}

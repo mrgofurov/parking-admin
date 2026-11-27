@@ -1,0 +1,35 @@
+# Production (VPS): the admin panel's nginx is the public entry point. It
+# serves the panel and proxies /api, /ws, /uploads and the device-agent
+# WebSocket to the backend over the shared "smart-parking" network.
+# Deployed by .github/workflows/deploy.yml into $DEPLOY_PATH/parking-admin.
+# The host nginx serves it as https://adminpark.duckdns.org
+# (parking-backend/deploy/nginx). Optional .env next to this file:
+#   ADMIN_PORT      default 127.0.0.1:3000 (only the host nginx can reach it)
+#   PUBLIC_API_URL  backend's public URL shown in the panel, e.g. for the
+#                   device-agent's AGENT_SERVER_URL and camera webhooks
+name: smart-parking-admin
+
+services:
+  admin:
+    build:
+      context: .
+      args:
+        VITE_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://apipark.duckdns.org}
+    container_name: parking_admin
+    restart: always
+    ports:
+      - "${ADMIN_PORT:-127.0.0.1:3000}:80"
+    environment:
+      BACKEND_URL: http://parking_backend:8085
+      CAPTURE_SERVICE_URL: http://parking_capture_service:8086
+    networks:
+      - smart-parking
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+networks:
+  smart-parking:
+    external: true

@@ -68,13 +68,12 @@ export const Dashboard: React.FC<{ onNavigateToLive: () => void }> = ({ onNaviga
     setSimulating(true);
     setSimMsg(null);
     try {
-      const res = await api.post('/capture/simulate', {
+      const res = await api.post('/anpr/simulate', {
         plate_number: testPlate,
         direction: direction,
-        camera_id: direction === 'ENTRY' ? 'CAM-IN-01' : 'CAM-OUT-01',
       });
       if (res.data.success) {
-        setSimMsg(`Muvaffaqiyatli: ${testPlate} uchun ${direction} qayd etildi`);
+        setSimMsg(res.data.message || `Muvaffaqiyatli: ${testPlate} uchun ${direction} qayd etildi`);
         fetchDashboardData();
       } else {
         setSimMsg(`Xatolik: ${res.data.message}`);

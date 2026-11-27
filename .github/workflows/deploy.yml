@@ -1,0 +1,119 @@
+name: Deploy
+
+# Builds the panel, then deploys to the VPS: the code is copied with rsync to
+# $DEPLOY_PATH/parking-admin and started with docker compose there.
+#
+# Repository secrets: SSH_HOST, SSH_PORT, SSH_USER, SSH_KEY
+# Optional:           DEPLOY_PATH (default /var/www/smart-parking),
+#                     SSH_KNOWN_HOSTS (pinned host key; otherwise ssh-keyscan)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-parking-admin
+  cancel-in-progress: false
+
+env:
+  APP_DIR: parking-admin
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '/var/www/smart-parking' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ] || [ -z "$SSH_KEY" ]; then
+            echo "::error::SSH_HOST, SSH_USER yoki SSH_KEY secret'i kiritilmagan"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host deploy
+            HostName $SSH_HOST
+            Port $SSH_PORT
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            ServerAliveInterval 30
+          EOF
+          ssh deploy "mkdir -p '$DEPLOY_PATH/$APP_DIR'"
+
+      - name: Copy code to the server
+        run: |
+          rsync -az --delete \
+            --exclude '.git/' \
+            --exclude '.github/' \
+            --exclude '.env' \
+            --exclude 'node_modules/' \
+            --exclude 'dist/' \
+            ./ "deploy:$DEPLOY_PATH/$APP_DIR/"
+
+      - name: Build and start
+        run: |
+          ssh deploy "DEPLOY_PATH='$DEPLOY_PATH' APP_DIR='$APP_DIR' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$DEPLOY_PATH/$APP_DIR"
+
+          ADMIN_PORT=3000
+          if [ -f .env ]; then
+            ADMIN_PORT=$(grep -E '^ADMIN_PORT=' .env | tail -1 | cut -d= -f2 || true)
+            ADMIN_PORT=${ADMIN_PORT:-3000}
+          fi
+          ADMIN_PORT=${ADMIN_PORT##*:} # "127.0.0.1:3000" -> "3000"
+
+          docker network inspect smart-parking >/dev/null 2>&1 || docker network create smart-parking
+          docker compose -f docker-compose.prod.yml up -d --build --remove-orphans
+          docker image prune -f >/dev/null
+
+          for i in $(seq 1 20); do
+            if curl -fsS "http://127.0.0.1:$ADMIN_PORT/" >/dev/null 2>&1; then
+              echo "Admin panel ishlayapti: http://<server>:$ADMIN_PORT"
+              if ! docker ps --format '{{.Names}}' | grep -qx parking_backend; then
+                echo "::warning::parking_backend konteyneri ishlamayapti — /api so'rovlari javob bermaydi. Avval parking-backend'ni deploy qiling."
+              fi
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Admin panel 40 soniyada javob bermadi"
+          docker compose -f docker-compose.prod.yml logs --tail=100 admin
+          exit 1
+          REMOTE

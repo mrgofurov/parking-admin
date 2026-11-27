@@ -54,6 +54,12 @@ export const LiveMonitor: React.FC = () => {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'QR'>('CASH');
   const [processingPayment, setProcessingPayment] = useState(false);
+  // Munis / UzQR request shown on the exit monitor for the current exit session
+  const [exitQR, setExitQR] = useState<{ id: string; amount: number; provider: string; qr: string } | null>(null);
+  const [mockPaying, setMockPaying] = useState(false);
+  // operator barrier commands: in-flight state + last result per barrier
+  const [barrierBusy, setBarrierBusy] = useState<{ [id: string]: 'open' | 'close' | undefined }>({});
+  const [barrierResult, setBarrierResult] = useState<{ [id: string]: { ok: boolean; text: string; at: Date } }>({});
 
   const { lastEvent } = useWebSocket();
 
@@ -107,16 +113,7 @@ export const LiveMonitor: React.FC = () => {
     if (lastEvent.type === 'VEHICLE_ENTRY') {
       const sess = lastEvent.payload as ParkingSession;
       setEntrySession(sess);
-      // Lift entry barrier visualization smoothly
-      setBarriers((prev) =>
-        prev.map((b) => (b.direction === 'ENTRY' ? { ...b, status: 'OPEN' } : b))
-      );
-      // Auto-lower barrier after 8 seconds
-      setTimeout(() => {
-        setBarriers((prev) =>
-          prev.map((b) => (b.direction === 'ENTRY' ? { ...b, status: 'CLOSED' } : b))
-        );
-      }, 8000);
+      // barrier state comes from BARRIER_STATUS (real hardware result)
 
       setLiveLogs((prev) => [
         {
@@ -132,17 +129,10 @@ export const LiveMonitor: React.FC = () => {
       const sess = lastEvent.payload as ParkingSession;
       setExitSession(sess);
       if (sess.final_fee > 0 && sess.status === 'ACTIVE') {
+        setExitQR(null);
         setShowPaymentModal(true);
       } else {
-        // Free or paid, lift exit barrier
-        setBarriers((prev) =>
-          prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'OPEN' } : b))
-        );
-        setTimeout(() => {
-          setBarriers((prev) =>
-            prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'CLOSED' } : b))
-          );
-        }, 8000);
+        setShowPaymentModal(false);
       }
       setLiveLogs((prev) => [
         {
@@ -158,24 +148,48 @@ export const LiveMonitor: React.FC = () => {
       ]);
     } else if (lastEvent.type === 'BARRIER_STATUS') {
       const p = lastEvent.payload;
-      setBarriers((prev) =>
-        prev.map((b) =>
-          b.id === p.barrier_id || (p.direction && b.direction === p.direction)
-            ? { ...b, status: p.status }
-            : b
-        )
-      );
+      if (p.action === 'created' || p.action === 'deleted' || p.action === 'updated') {
+        fetchBarriers();
+        return;
+      }
+      setBarriers((prev) => prev.map((b) => (b.id === p.barrier_id ? { ...b, status: p.status } : b)));
+      if (p.hardware_error) {
+        setLiveLogs((prev) => [
+          {
+            id: Math.random().toString(),
+            time: new Date(),
+            type: 'ERROR',
+            plate: '',
+            text: `${p.name}: shlagbaum OCHILMADI — ${p.hardware_error}`,
+          },
+          ...prev.slice(0, 24),
+        ]);
+      }
+    } else if (lastEvent.type === 'LANE_DISPLAY') {
+      const p = lastEvent.payload;
+      if (p.direction === 'EXIT' && p.state === 'PAYMENT_REQUIRED' && p.payment_request_id) {
+        setExitQR({
+          id: p.payment_request_id,
+          amount: p.amount,
+          provider: (p.qr_payload || '').startsWith('MOCK-') ? 'MOCK' : 'MUNIS',
+          qr: p.qr_payload || '',
+        });
+      }
+    } else if (lastEvent.type === 'VEHICLE_EXIT_UNKNOWN') {
+      const p = lastEvent.payload;
+      setLiveLogs((prev) => [
+        {
+          id: Math.random().toString(),
+          time: new Date(),
+          type: 'ERROR',
+          plate: p.plate_number,
+          text: `Chiqishda ${p.plate_number}: kirish sessiyasi topilmadi — operator tekshirsin`,
+        },
+        ...prev.slice(0, 24),
+      ]);
     } else if (lastEvent.type === 'PAYMENT_SUCCESS') {
       setShowPaymentModal(false);
-      // Lift exit barrier on successful payment
-      setBarriers((prev) =>
-        prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'OPEN' } : b))
-      );
-      setTimeout(() => {
-        setBarriers((prev) =>
-          prev.map((b) => (b.direction === 'EXIT' ? { ...b, status: 'CLOSED' } : b))
-        );
-      }, 8000);
+      setExitQR(null);
       try {
         confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
       } catch (e) {}
@@ -206,22 +220,46 @@ export const LiveMonitor: React.FC = () => {
     }
   };
 
-  // Barrier Actions
-  const handleOpenBarrier = async (barrierId: string) => {
+  // Barrier Actions — send the command to the device and show what happened
+  const logBarrier = (text: string, ok: boolean) =>
+    setLiveLogs((prev) => [
+      { id: Math.random().toString(), time: new Date(), type: ok ? 'BARRIER' : 'ERROR', plate: '', text },
+      ...prev.slice(0, 24),
+    ]);
+
+  const runBarrierCommand = async (barrier: Barrier, kind: 'open' | 'close') => {
+    if (!barrier?.id || barrier.id.endsWith('-barrier')) {
+      setBarrierResult((p) => ({ ...p, [barrier.id]: { ok: false, text: 'Shlagbaum tizimda topilmadi (Qurilmalar sahifasida qo\'shing)', at: new Date() } }));
+      return;
+    }
+    setBarrierBusy((p) => ({ ...p, [barrier.id]: kind }));
     try {
-      await api.post(`/barriers/${barrierId}/open`, { reason: "Operator tomonidan ochildi" });
+      const res =
+        kind === 'open'
+          ? await api.post(`/barriers/${barrier.id}/open`, { reason: 'Operator tomonidan majburiy ochildi' })
+          : await api.post(`/barriers/${barrier.id}/car-passed`);
+      const text = kind === 'open' ? "Ochish buyrug'i shlagbaumga yuborildi" : res.data.message || 'Yopildi';
+      setBarrierResult((p) => ({ ...p, [barrier.id]: { ok: true, text, at: new Date() } }));
+      logBarrier(`${barrier.name}: ${kind === 'open' ? 'operator majburiy ochdi' : res.data.message}`, true);
       fetchBarriers();
-    } catch (err) {
-      alert("Xatolik yuz berdi");
+    } catch (err: any) {
+      const text = err.response?.data?.message || "Server bilan aloqa yo'q";
+      setBarrierResult((p) => ({ ...p, [barrier.id]: { ok: false, text, at: new Date() } }));
+      logBarrier(`${barrier.name}: ${text}`, false);
+    } finally {
+      setBarrierBusy((p) => ({ ...p, [barrier.id]: undefined }));
     }
   };
 
-  const handleCarPassed = async (barrierId: string) => {
+  const handleMockPay = async () => {
+    if (!exitQR) return;
+    setMockPaying(true);
     try {
-      await api.post(`/barriers/${barrierId}/car-passed`);
-      fetchBarriers();
-    } catch (err) {
-      alert("Xatolik yuz berdi");
+      await api.post(`/payment-requests/${exitQR.id}/mock-pay`);
+    } catch (err: any) {
+      alert(err.response?.data?.message || 'Sinov to\'lovida xatolik');
+    } finally {
+      setMockPaying(false);
     }
   };
 
@@ -374,7 +412,7 @@ export const LiveMonitor: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+          <div className="p-5 space-y-4 flex-1 flex flex-col">
             {/* Real Video Selector from test-videos/ */}
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
@@ -396,11 +434,11 @@ export const LiveMonitor: React.FC = () => {
             </div>
 
             {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
-            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[260px] group shadow-inner">
+            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden aspect-video group shadow-inner">
               <img
                 src={`/capture-api/cameras/cam-entry/stream?v=${streamVersion}`}
                 alt="Kirish Yo'lagi Jonli Video Kamera"
-                className="w-full h-[260px] object-contain bg-black"
+                className="absolute inset-0 w-full h-full object-contain bg-black"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-entry/snapshot?v=${Date.now()}`;
                 }}
@@ -422,9 +460,9 @@ export const LiveMonitor: React.FC = () => {
               )}
             </div>
 
-            {/* Detection Summary if car entered */}
-            {entrySession && (
-              <div className="p-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between animate-in zoom-in-95">
+            {/* Detection Summary (same height as the exit lane's box) */}
+            {entrySession ? (
+              <div className="h-[68px] px-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between animate-in zoom-in-95">
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-5 h-5 text-[var(--mg-success)]" />
                   <div>
@@ -437,6 +475,10 @@ export const LiveMonitor: React.FC = () => {
                   </div>
                 </div>
                 <PlateBadge plate={entrySession.plate_number} size="md" />
+              </div>
+            ) : (
+              <div className="h-[68px] px-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-muted)] flex items-center justify-center">
+                Kirishda avtomobil harakati kutilmoqda (ANPR faol)...
               </div>
             )}
 
@@ -477,24 +519,27 @@ export const LiveMonitor: React.FC = () => {
             </div>
 
             {/* Operator Actions */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <button
-                onClick={() => handleOpenBarrier(entryBarrier.id)}
-                disabled={entryBarrier.status === 'OPEN'}
-                className="mg-btn mg-btn-primary !h-11 w-full font-bold"
-              >
-                <Unlock className="w-4 h-4" />
-                <span>Majburiy Ochish</span>
-              </button>
+            <div className="mt-auto space-y-2">
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  onClick={() => runBarrierCommand(entryBarrier, 'open')}
+                  disabled={!!barrierBusy[entryBarrier.id]}
+                  className="mg-btn mg-btn-primary !h-11 w-full font-bold"
+                >
+                  <Unlock className="w-4 h-4" />
+                  <span>{barrierBusy[entryBarrier.id] === 'open' ? 'Ochilmoqda…' : 'Majburiy Ochish'}</span>
+                </button>
 
-              <button
-                onClick={() => handleCarPassed(entryBarrier.id)}
-                disabled={entryBarrier.status === 'CLOSED'}
-                className="mg-btn mg-btn-secondary !h-11 w-full font-bold"
-              >
-                <CheckCircle2 className="w-4 h-4 text-[var(--mg-success)]" />
-                <span>Mashina O'tdi</span>
-              </button>
+                <button
+                  onClick={() => runBarrierCommand(entryBarrier, 'close')}
+                  disabled={!!barrierBusy[entryBarrier.id]}
+                  className="mg-btn mg-btn-secondary !h-11 w-full font-bold"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[var(--mg-success)]" />
+                  <span>{barrierBusy[entryBarrier.id] === 'close' ? 'Yopilmoqda…' : "Mashina O'tdi"}</span>
+                </button>
+              </div>
+              <BarrierResultLine result={barrierResult[entryBarrier.id]} />
             </div>
           </div>
         </div>
@@ -544,7 +589,7 @@ export const LiveMonitor: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+          <div className="p-5 space-y-4 flex-1 flex flex-col">
             {/* Real Video Selector from test-videos/ */}
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
@@ -566,11 +611,11 @@ export const LiveMonitor: React.FC = () => {
             </div>
 
             {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
-            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden flex flex-col items-center justify-center min-h-[260px] group shadow-inner">
+            <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden aspect-video group shadow-inner">
               <img
                 src={`/capture-api/cameras/cam-exit/stream?v=${streamVersion}`}
                 alt="Chiqish Yo'lagi Jonli Video Kamera"
-                className="w-full h-[260px] object-contain bg-black"
+                className="absolute inset-0 w-full h-full object-contain bg-black"
                 onError={(e) => {
                   (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-exit/snapshot?v=${Date.now()}`;
                 }}
@@ -594,7 +639,7 @@ export const LiveMonitor: React.FC = () => {
 
             {/* Exit Session Payment Details */}
             {exitSession ? (
-              <div className="p-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between animate-in zoom-in-95">
+              <div className="h-[68px] px-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] flex items-center justify-between animate-in zoom-in-95">
                 <div>
                   <div className="text-[11px] font-bold text-[var(--mg-text-primary)] uppercase">
                     Chiqishdagi Avtomobil
@@ -611,7 +656,7 @@ export const LiveMonitor: React.FC = () => {
                 <PlateBadge plate={exitSession.plate_number} size="md" />
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-muted)] text-center">
+              <div className="h-[68px] px-3.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)] text-xs text-[var(--mg-text-muted)] flex items-center justify-center">
                 Chiqishda avtomobil harakati kutilmoqda (ANPR faol)...
               </div>
             )}
@@ -652,34 +697,46 @@ export const LiveMonitor: React.FC = () => {
             </div>
 
             {/* Operator Actions */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              {exitSession && exitSession.final_fee > 0 && exitSession.status === 'ACTIVE' ? (
+            <div className="mt-auto space-y-2">
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                {exitSession && exitSession.final_fee > 0 && exitSession.status === 'ACTIVE' ? (
+                  <button
+                    onClick={() => setShowPaymentModal(true)}
+                    className="mg-btn mg-btn-primary !h-11 w-full font-bold animate-pulse"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>To'lov Qabul Qilish</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => runBarrierCommand(exitBarrier, 'open')}
+                    disabled={!!barrierBusy[exitBarrier.id]}
+                    className="mg-btn mg-btn-primary !h-11 w-full font-bold"
+                  >
+                    <Unlock className="w-4 h-4" />
+                    <span>{barrierBusy[exitBarrier.id] === 'open' ? 'Ochilmoqda…' : 'Majburiy Ochish'}</span>
+                  </button>
+                )}
+
                 <button
-                  onClick={() => setShowPaymentModal(true)}
-                  className="mg-btn mg-btn-primary !h-11 w-full font-bold animate-pulse"
+                  onClick={() => runBarrierCommand(exitBarrier, 'close')}
+                  disabled={!!barrierBusy[exitBarrier.id]}
+                  className="mg-btn mg-btn-secondary !h-11 w-full font-bold"
                 >
-                  <CreditCard className="w-4 h-4" />
-                  <span>To'lov Qabul Qilish</span>
+                  <CheckCircle2 className="w-4 h-4 text-[var(--mg-success)]" />
+                  <span>{barrierBusy[exitBarrier.id] === 'close' ? 'Yopilmoqda…' : "Mashina O'tdi"}</span>
                 </button>
-              ) : (
+              </div>
+              {exitSession && exitSession.final_fee > 0 && exitSession.status === 'ACTIVE' && (
                 <button
-                  onClick={() => handleOpenBarrier(exitBarrier.id)}
-                  disabled={exitBarrier.status === 'OPEN'}
-                  className="mg-btn mg-btn-primary !h-11 w-full font-bold"
+                  onClick={() => runBarrierCommand(exitBarrier, 'open')}
+                  disabled={!!barrierBusy[exitBarrier.id]}
+                  className="w-full text-[11px] text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] underline underline-offset-2"
                 >
-                  <Unlock className="w-4 h-4" />
-                  <span>Majburiy Ochish</span>
+                  To'lovsiz majburiy ochish
                 </button>
               )}
-
-              <button
-                onClick={() => handleCarPassed(exitBarrier.id)}
-                disabled={exitBarrier.status === 'CLOSED'}
-                className="mg-btn mg-btn-secondary !h-11 w-full font-bold"
-              >
-                <CheckCircle2 className="w-4 h-4 text-[var(--mg-success)]" />
-                <span>Mashina O'tdi</span>
-              </button>
+              <BarrierResultLine result={barrierResult[exitBarrier.id]} />
             </div>
           </div>
         </div>
@@ -714,7 +771,9 @@ export const LiveMonitor: React.FC = () => {
                     className={`p-2 rounded-lg ${
                       log.type === 'ENTRY'
                         ? 'bg-[var(--mg-success-light)] text-[var(--mg-success)]'
-                        : 'bg-[var(--mg-info-light)] text-[var(--mg-info)]'
+                        : log.type === 'ERROR'
+                          ? 'bg-[var(--mg-danger-light)] text-[var(--mg-danger)]'
+                          : 'bg-[var(--mg-info-light)] text-[var(--mg-info)]'
                     }`}
                   >
                     {log.type === 'ENTRY' ? (
@@ -723,7 +782,7 @@ export const LiveMonitor: React.FC = () => {
                       <ArrowUpRight className="w-4 h-4" />
                     )}
                   </span>
-                  <PlateBadge plate={log.plate} size="sm" />
+                  {log.plate && <PlateBadge plate={log.plate} size="sm" />}
                   <span className="text-[var(--mg-text-primary)] font-medium text-[13px]">
                     {log.text}
                   </span>
@@ -786,8 +845,32 @@ export const LiveMonitor: React.FC = () => {
                 </div>
               </div>
 
+              <div className="p-3 rounded-xl border border-[var(--mg-border)] text-xs space-y-2">
+                <div className="font-semibold text-[var(--mg-text-primary)]">UzQR (Munis)</div>
+                {exitQR ? (
+                  <>
+                    <div className="text-[var(--mg-text-secondary)]">
+                      QR mijoz monitorida ko'rsatilmoqda ({exitQR.amount.toLocaleString()} so'm). To'lov tushishi bilan
+                      shlagbaum avtomatik ochiladi.
+                    </div>
+                    {exitQR.provider === 'MOCK' && (
+                      <button
+                        type="button"
+                        onClick={handleMockPay}
+                        disabled={mockPaying}
+                        className="mg-btn mg-btn-secondary !h-8 !text-xs w-full"
+                      >
+                        {mockPaying ? 'Yuborilmoqda...' : "Sinov: QR to'lovini simulyatsiya qilish"}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <div className="text-[var(--mg-text-muted)]">QR yaratilmagan (Munis sozlanmagan yoki xatolik). Kassada qabul qiling.</div>
+                )}
+              </div>
+
               <div className="space-y-2">
-                <label className="mg-form-label">To'lov Usuli</label>
+                <label className="mg-form-label">Kassada to'lov usuli</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['CASH', 'CARD', 'QR'] as const).map((m) => (
                     <button
@@ -842,3 +925,21 @@ export const LiveMonitor: React.FC = () => {
     </div>
   );
 };
+
+const BarrierResultLine: React.FC<{ result?: { ok: boolean; text: string; at: Date } }> = ({ result }) => (
+  <div
+    className={`min-h-[20px] text-[11.5px] font-medium flex items-center gap-1.5 ${
+      result ? (result.ok ? 'text-[var(--mg-success)]' : 'text-[var(--mg-danger)]') : 'text-[var(--mg-text-muted)]'
+    }`}
+  >
+    {result ? (
+      <>
+        {result.ok ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <X className="w-3.5 h-3.5 shrink-0" />}
+        <span className="truncate">{result.text}</span>
+        <span className="ml-auto font-mono text-[var(--mg-text-muted)]">
+          {result.at.toLocaleTimeString('uz-UZ', { hour12: false })}
+        </span>
+      </>
+    ) : null}
+  </div>
+);

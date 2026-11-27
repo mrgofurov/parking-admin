@@ -625,3 +625,8 @@
     font-size: 12px;
   }
 }
+
+@keyframes mg-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}

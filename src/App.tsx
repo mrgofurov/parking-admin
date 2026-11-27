@@ -14,6 +14,7 @@ import { Tariffs } from './pages/Tariffs';
 import { Devices } from './pages/Devices';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
+import { LaneDisplay } from './pages/LaneDisplay';
 
 const MainApp: React.FC = () => {
   const { isAuthenticated, loading } = useAuth();
@@ -64,6 +65,10 @@ const MainApp: React.FC = () => {
 };
 
 export default function App() {
+  // Gate monitor: public, no login / sidebar.
+  if (window.location.pathname.startsWith('/display')) {
+    return <LaneDisplay />;
+  }
   return (
     <ThemeProvider>
       <AuthProvider>

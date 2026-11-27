@@ -1,7 +1,7 @@
 import React from 'react';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
-import { useWebSocket } from '../../context/WebSocketContext';
+import { useWebSocket, TOAST_TTL_MS } from '../../context/WebSocketContext';
 import { CheckCircle2, ArrowRightCircle, DollarSign, X } from 'lucide-react';
 
 interface LayoutProps {
@@ -23,7 +23,7 @@ const TAB_LABELS: Record<string, string> = {
 };
 
 export const Layout: React.FC<LayoutProps> = ({ currentTab, onSelectTab, children }) => {
-  const { notifications, dismissNotification } = useWebSocket();
+  const { toasts, dismissAllToasts } = useWebSocket();
 
   return (
     <div className="mg-layout">
@@ -39,32 +39,45 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, onSelectTab, childre
             {children}
           </div>
 
-          {/* Floating Toast Notification Popups matching Magnit Toast card */}
+          {/* Floating toasts: hide by themselves after 5 s; any X closes all of them */}
           <div className="fixed bottom-6 right-6 z-50 flex flex-col space-y-2 pointer-events-none">
-            {notifications.slice(0, 3).map((n) => (
+            {toasts.map((n) => (
               <div
                 key={n.id}
-                className="pointer-events-auto w-84 p-4 rounded-2xl bg-[var(--mg-surface)] border border-[var(--mg-border)] shadow-xl flex items-start space-x-3 transition-all"
+                className="pointer-events-auto w-84 rounded-2xl bg-[var(--mg-surface)] border border-[var(--mg-border)] shadow-xl overflow-hidden animate-in fade-in slide-in-from-right-4 duration-200"
               >
-                <div className="mt-0.5">
-                  {n.type === 'ENTRY' ? (
-                    <ArrowRightCircle className="w-5 h-5 text-[var(--mg-success)]" />
-                  ) : n.type === 'EXIT' ? (
-                    <CheckCircle2 className="w-5 h-5 text-[var(--mg-info)]" />
-                  ) : (
-                    <DollarSign className="w-5 h-5 text-[var(--mg-warning)]" />
-                  )}
+                <div className="p-4 flex items-start space-x-3">
+                  <div className="mt-0.5">
+                    {n.type === 'ENTRY' ? (
+                      <ArrowRightCircle className="w-5 h-5 text-[var(--mg-success)]" />
+                    ) : n.type === 'EXIT' ? (
+                      <CheckCircle2 className="w-5 h-5 text-[var(--mg-info)]" />
+                    ) : (
+                      <DollarSign className="w-5 h-5 text-[var(--mg-warning)]" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--mg-text-primary)]">{n.title}</span>
+                      <span className="text-[11px] font-mono text-[var(--mg-text-muted)] tabular-nums">
+                        {new Date(n.timestamp).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+                      </span>
+                    </div>
+                    <div className="text-xs text-[var(--mg-text-secondary)] mt-0.5">{n.message}</div>
+                  </div>
+                  <button
+                    onClick={dismissAllToasts}
+                    title="Barcha bildirishnomalarni yopish"
+                    className="text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-[var(--mg-text-primary)]">{n.title}</div>
-                  <div className="text-xs text-[var(--mg-text-secondary)] mt-0.5">{n.message}</div>
-                </div>
-                <button
-                  onClick={() => dismissNotification(n.id)}
-                  className="text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                {/* time left until it hides itself */}
+                <div
+                  className="h-0.5 bg-[var(--mg-text-muted)] opacity-40 origin-left"
+                  style={{ animation: `mg-toast-countdown ${TOAST_TTL_MS}ms linear forwards` }}
+                />
               </div>
             ))}
           </div>

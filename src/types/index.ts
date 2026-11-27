@@ -22,16 +22,24 @@ export type DirectionType = 'ENTRY' | 'EXIT';
 export type BarrierStatus = 'OPEN' | 'CLOSED';
 export type CameraStatus = 'ONLINE' | 'OFFLINE';
 
+export type CameraSource = 'HIKVISION_ANPR' | 'CAPTURE_SERVICE';
+
 export interface Camera {
   id: string;
   name: string;
   branch_id: string;
   direction: DirectionType;
+  code: string;
+  source: CameraSource;
+  barrier_id?: string | null;
   ip_address: string;
   rtsp_url: string;
+  min_confidence: number;
   status: CameraStatus;
   last_heartbeat: string;
 }
+
+export type BarrierControlType = 'HIKVISION_IO' | 'HIKVISION_GATE' | 'HTTP_RELAY' | 'NONE';
 
 export interface Barrier {
   id: string;
@@ -39,9 +47,79 @@ export interface Barrier {
   branch_id: string;
   direction: DirectionType;
   status: BarrierStatus;
+  control_type: BarrierControlType;
   relay_url: string;
+  device_host: string;
+  device_username: string;
+  has_device_password: boolean;
+  output_id: number;
+  close_output_id: number;
+  close_url: string;
   auto_close_sec: number;
+  // device-agent that executes this barrier's commands (null = the backend itself)
+  agent_id?: string | null;
   last_triggered_at?: string;
+}
+
+// Device-agent on a parking's local network (keeps a WebSocket to the backend).
+export interface DeviceAgent {
+  id: string;
+  name: string;
+  branch_id: string;
+  version: string;
+  hostname: string;
+  remote_addr: string;
+  last_seen_at?: string;
+  online: boolean;
+  created_at: string;
+}
+
+export type LaneDisplayStateName =
+  | 'IDLE'
+  | 'WELCOME'
+  | 'PAYMENT_REQUIRED'
+  | 'PAID'
+  | 'FREE'
+  | 'NO_SESSION'
+  | 'ERROR';
+
+export interface LaneDisplayState {
+  camera_id: string;
+  camera_code: string;
+  branch_id: string;
+  branch_name?: string;
+  lane_name: string;
+  direction: DirectionType;
+  state: LaneDisplayStateName;
+  plate_number?: string;
+  entry_time?: string;
+  exit_time?: string;
+  duration_min?: number;
+  calculated_fee?: number;
+  discount_amount?: number;
+  amount?: number;
+  description?: string;
+  qr_payload?: string;
+  payment_request_id?: string;
+  expires_at?: string;
+  message?: string;
+  qr_mode?: string;
+  updated_at: string;
+}
+
+export interface PaymentRequest {
+  id: string;
+  session_id: string;
+  camera_id?: string;
+  plate_number: string;
+  provider: 'MUNIS' | 'MOCK';
+  bill_number: string;
+  amount: number;
+  status: 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'FAILED';
+  paid_amount: number;
+  last_error: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export type DiscountType = 'NONE' | 'FREE_1H' | 'FREE_3H' | 'FREE_100' | 'PERCENT';

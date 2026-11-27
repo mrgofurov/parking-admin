@@ -38,3 +38,27 @@ Panel `http://localhost:5173` manzilida ochiladi.
 ### Boshlang'ich kirish:
 - **Admin**: `admin` / `admin123`
 - **Operator**: `operator` / `operator123`
+
+## Yo'lak monitori (narx ekrani)
+
+Darvoza oldidagi oddiy monitorda brauzer orqali ochiladi, login talab qilinmaydi:
+
+```
+http://<server>:5173/display?camera=cam-exit
+```
+
+`camera` — kameraning kodi (Qurilmalar sahifasidagi **Monitor ekrani** tugmasi shu havolani ochadi). Kod berilmasa, sahifa yo'lakni tanlashni so'raydi.
+
+- Ekranga bir marta bosing yoki `F` tugmasini bosing — sahifa to'liq ekranga o'tadi. Sichqoncha 3 soniya qimirlamasa, kursor yashirinadi; ekran uxlab qolmasligi uchun Wake Lock ishlatiladi.
+- Monitor kompyuter yoqilganda o'zi ochilishi uchun brauzerni kiosk rejimida ishga tushiring (bosish shart emas):
+
+  ```bash
+  chromium --kiosk --noerrdialogs --disable-infobars --incognito "http://<server>:5173/display?camera=cam-exit"
+  ```
+
+  Windows'da: `chrome.exe --kiosk "http://<server>:5173/display?camera=cam-exit"` buyrug'ini Startup papkasiga yorliq qilib qo'ying.
+- Kompyuterning quvvat sozlamalarida ekranni o'chirish va uyqu rejimini o'chirib qo'ying.
+
+## VPS'ga deploy
+
+`master`ga push qilinganda `.github/workflows/deploy.yml` panelni yig'adi va serverda `docker-compose.prod.yml` bilan ishga tushiradi (`$DEPLOY_PATH/parking-admin`, standart port 3000). Nginx `/api`, `/ws` va device-agent WebSocket'ini `parking_backend` konteyneriga uzatadi. Serverni tayyorlash va secret'lar: parking-backend repozitoriysidagi `deploy/SERVER.md`.

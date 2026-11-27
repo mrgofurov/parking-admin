@@ -6,6 +6,9 @@ COPY package*.json ./
 RUN npm install
 
 COPY . .
+# Backend's public URL, shown in the panel (device-agent server, camera webhooks)
+ARG VITE_PUBLIC_API_URL=
+ENV VITE_PUBLIC_API_URL=$VITE_PUBLIC_API_URL
 RUN npm run build
 
 FROM nginx:alpine
