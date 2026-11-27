@@ -18,6 +18,7 @@ import {
   DoorOpen,
   Server,
   KeyRound,
+  Download,
 } from 'lucide-react';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
 
@@ -77,9 +78,14 @@ export const Devices: React.FC = () => {
     barrier_id: '',
     ip_address: '',
     rtsp_url: '',
+    rtsp_port: 554,
+    stream_channel: 102,
+    username: 'admin',
+    password: '',
     min_confidence: 0,
   });
   const [savingCam, setSavingCam] = useState(false);
+  const [showRtspOverride, setShowRtspOverride] = useState(false);
 
   // barrier modal
   const [showBarrierModal, setShowBarrierModal] = useState(false);
@@ -92,6 +98,7 @@ export const Devices: React.FC = () => {
     device_host: '',
     device_username: 'admin',
     device_password: '',
+    device_port: 80,
     output_id: 1,
     close_output_id: 0,
     close_url: '',
@@ -166,8 +173,13 @@ export const Devices: React.FC = () => {
       barrier_id: '',
       ip_address: '',
       rtsp_url: '',
+      rtsp_port: 554,
+      stream_channel: 102,
+      username: 'admin',
+      password: '',
       min_confidence: 0,
     });
+    setShowRtspOverride(false);
     setShowCamModal(true);
   };
 
@@ -181,8 +193,13 @@ export const Devices: React.FC = () => {
       barrier_id: cam.barrier_id || '',
       ip_address: cam.ip_address || '',
       rtsp_url: cam.rtsp_url || '',
+      rtsp_port: cam.rtsp_port || 554,
+      stream_channel: cam.stream_channel || 102,
+      username: cam.username || 'admin',
+      password: '',
       min_confidence: cam.min_confidence || 0,
     });
+    setShowRtspOverride(!!cam.rtsp_url);
     setShowCamModal(true);
   };
 
@@ -195,6 +212,11 @@ export const Devices: React.FC = () => {
         name: camForm.name.trim(),
         code: camForm.code.trim(),
         barrier_id: camForm.barrier_id || null,
+        ip_address: camForm.ip_address.trim(),
+        rtsp_url: showRtspOverride ? camForm.rtsp_url.trim() : '',
+        rtsp_port: Number(camForm.rtsp_port) || 554,
+        stream_channel: Number(camForm.stream_channel) || 102,
+        username: camForm.username.trim(),
         min_confidence: Number(camForm.min_confidence) || 0,
       };
       if (editingCam) await api.put(`/cameras/${editingCam.id}`, payload);
@@ -229,6 +251,7 @@ export const Devices: React.FC = () => {
       device_host: '',
       device_username: 'admin',
       device_password: '',
+      device_port: 80,
       output_id: 1,
       close_output_id: 0,
       close_url: '',
@@ -248,6 +271,7 @@ export const Devices: React.FC = () => {
       device_host: b.device_host || '',
       device_username: b.device_username || 'admin',
       device_password: '',
+      device_port: b.device_port || 80,
       output_id: b.output_id || 1,
       close_output_id: b.close_output_id || 0,
       close_url: b.close_url || '',
@@ -267,6 +291,7 @@ export const Devices: React.FC = () => {
         relay_url: barrierForm.relay_url.trim(),
         device_host: barrierForm.device_host.trim(),
         output_id: Number(barrierForm.output_id) || 1,
+        device_port: Number(barrierForm.device_port) || 80,
         close_output_id: Number(barrierForm.close_output_id) || 0,
         close_url: barrierForm.close_url.trim(),
         auto_close_sec: Number(barrierForm.auto_close_sec) || 10,
@@ -358,6 +383,51 @@ export const Devices: React.FC = () => {
     }
   };
 
+  // Setup .exe with this agent's settings inside: on the parking PC (touch
+  // screen, no keyboard) open the admin panel, download, double-tap, "Yes".
+  const [downloadingAgent, setDownloadingAgent] = useState<string | null>(null);
+  const downloadWindowsInstaller = async (a: DeviceAgent, askFirst = true) => {
+    if (
+      askFirst &&
+      !window.confirm(
+        `"${a.name}" uchun Windows o'rnatuvchi yuklab olinsinmi?\n\n` +
+          "Faylning ichida yangi token bo'ladi: hozir o'rnatilgan agent (bo'lsa) uziladi va shu fayl bilan qayta o'rnatilguncha ulanmaydi.",
+      )
+    )
+      return;
+    setDownloadingAgent(a.id);
+    try {
+      const res = await api.post(
+        `/agents/${a.id}/windows-installer`,
+        { server_url: backendBase() },
+        { responseType: 'blob' },
+      );
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'parking-agent-setup.exe';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setIssuedToken(null); // the token shown before is no longer valid
+      fetchData();
+    } catch (err: any) {
+      let msg = "O'rnatuvchi yuklab olinmadi";
+      const data = err.response?.data;
+      if (data instanceof Blob) {
+        try {
+          msg = JSON.parse(await data.text()).message || msg;
+        } catch {
+          /* not JSON */
+        }
+      }
+      alert(msg);
+    } finally {
+      setDownloadingAgent(null);
+    }
+  };
+
   const deleteAgent = async (a: DeviceAgent) => {
     const bound = barriers.filter((b) => b.agent_id === a.id).length;
     const warn = bound > 0 ? `\n${bound} ta shlagbaum agentdan ajratiladi va buyruqlarni backend o'zi yuboradi.` : '';
@@ -427,6 +497,17 @@ export const Devices: React.FC = () => {
                       value={cam.source === 'CAPTURE_SERVICE' ? 'Capture-service (RTSP)' : 'Hikvision ANPR'}
                     />
                     <Row label="IP manzil" value={cam.ip_address || '—'} mono />
+                    {cam.source === 'CAPTURE_SERVICE' && (
+                      <Row
+                        label="Oqim"
+                        value={
+                          cam.rtsp_url
+                            ? 'qo\'lda kiritilgan URL'
+                            : `${cam.ip_address || '?'}:${cam.rtsp_port || 554} · ${(cam.stream_channel || 102) === 101 ? 'asosiy (101)' : 'sub-stream (102)'}`
+                        }
+                        mono
+                      />
+                    )}
                     <Row label="Shlagbaum" value={barrierName(cam.barrier_id) || 'Avtomatik (yo\'nalish bo\'yicha)'} />
                     <Row
                       label="Oxirgi signal"
@@ -644,6 +725,15 @@ export const Devices: React.FC = () => {
                   </div>
                   <div className="pt-3 border-t border-[var(--mg-border)] flex items-center justify-end gap-1.5">
                     <button
+                      onClick={() => downloadWindowsInstaller(a)}
+                      disabled={downloadingAgent === a.id}
+                      className="mg-btn mg-btn-primary !h-8 !px-2.5 !text-xs"
+                      title="Sozlamasi ichida tayyor .exe: parkovkadagi kompyuterda yuklab oling va ikki marta bosing"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{downloadingAgent === a.id ? 'Tayyorlanmoqda...' : "Windows o'rnatuvchi"}</span>
+                    </button>
+                    <button
                       onClick={() => rotateAgentToken(a)}
                       className="mg-btn mg-btn-secondary !h-8 !px-2.5 !text-xs"
                       title="Yangi token yaratish (eskisi bekor bo'ladi)"
@@ -713,11 +803,32 @@ export const Devices: React.FC = () => {
               </button>
             </div>
             <div className="mg-modal-body space-y-3.5 text-xs">
+              <div className="p-3 rounded-lg border border-[var(--mg-border)] space-y-2">
+                <div className="font-bold text-[var(--mg-text-primary)]">Windows kompyuter (eng oson yo'l)</div>
+                <ol className="list-decimal pl-4 space-y-1 text-[var(--mg-text-secondary)]">
+                  <li>Parkovkadagi kompyuterda shu admin panelni oching va pastdagi tugmani bosing.</li>
+                  <li>
+                    Yuklangan <code>parking-agent-setup.exe</code> ni ikki marta bosing. Windows ogohlantirsa:{' '}
+                    <b>"Batafsil" → "Baribir ishga tushirish"</b>, keyin <b>"Ha"</b>.
+                  </li>
+                  <li>"Tayyor!" oynasi chiqadi, agent bu yerda ONLAYN bo'ladi. Hech narsa yozish kerak emas.</li>
+                </ol>
+                <button
+                  onClick={() => downloadWindowsInstaller(issuedToken.agent, false)}
+                  disabled={downloadingAgent === issuedToken.agent.id}
+                  className="mg-btn mg-btn-primary w-full"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>
+                    {downloadingAgent === issuedToken.agent.id ? 'Tayyorlanmoqda...' : "Windows o'rnatuvchini yuklab olish"}
+                  </span>
+                </button>
+              </div>
               <div className="flex items-start gap-2 p-3 rounded-lg bg-[var(--mg-warning-bg,#FFF7E0)] text-[var(--mg-text-primary)]">
                 <AlertTriangle className="w-4 h-4 shrink-0 text-[#F5B400]" />
                 <span>
-                  Token <b>faqat hozir</b> ko'rsatiladi. Uni parkovkadagi kompyuterda <code>/etc/parking-agent/agent.env</code>{' '}
-                  fayliga yozing. Yo'qolsa, "Yangi token" tugmasi bilan yangisini yarating.
+                  Linux (yoki qo'lda o'rnatish): token <b>faqat hozir</b> ko'rsatiladi, uni <code>agent.env</code> fayliga
+                  yozing. Windows o'rnatuvchi yuklansa, ichida yangi token bo'ladi va bu token bekor bo'ladi.
                 </span>
               </div>
               <Field label="agent.env">
@@ -781,13 +892,32 @@ export const Devices: React.FC = () => {
                   </select>
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Kod" hint="Webhook URL va monitor havolasida ishlatiladi">
-                    <input
-                      value={camForm.code}
-                      onChange={(e) => setCamForm({ ...camForm, code: e.target.value.replace(/\s/g, '-') })}
-                      placeholder="cam-exit"
-                      className="mg-form-input font-mono"
-                    />
+                  <Field
+                    label="Kod"
+                    hint={
+                      camForm.source === 'CAPTURE_SERVICE'
+                        ? "Capture-service yo'lagi: cam-entry yoki cam-exit"
+                        : 'Webhook URL va monitor havolasida ishlatiladi'
+                    }
+                  >
+                    {camForm.source === 'CAPTURE_SERVICE' ? (
+                      <select
+                        value={camForm.code}
+                        onChange={(e) => setCamForm({ ...camForm, code: e.target.value })}
+                        className="mg-form-input font-mono"
+                      >
+                        <option value="">— tanlang —</option>
+                        <option value="cam-entry">cam-entry (kirish)</option>
+                        <option value="cam-exit">cam-exit (chiqish)</option>
+                      </select>
+                    ) : (
+                      <input
+                        value={camForm.code}
+                        onChange={(e) => setCamForm({ ...camForm, code: e.target.value.replace(/\s/g, '-') })}
+                        placeholder="cam-exit"
+                        className="mg-form-input font-mono"
+                      />
+                    )}
                   </Field>
                   <Field label="IP manzil" hint="Hikvision kamerani IP orqali ham taniydi">
                     <input
@@ -799,14 +929,74 @@ export const Devices: React.FC = () => {
                   </Field>
                 </div>
                 {camForm.source === 'CAPTURE_SERVICE' && (
-                  <Field label="RTSP URL">
-                    <input
-                      value={camForm.rtsp_url}
-                      onChange={(e) => setCamForm({ ...camForm, rtsp_url: e.target.value })}
-                      placeholder="rtsp://admin:parol@192.168.1.64:554/Streaming/Channels/101"
-                      className="mg-form-input font-mono"
-                    />
-                  </Field>
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="Login">
+                        <input
+                          value={camForm.username}
+                          onChange={(e) => setCamForm({ ...camForm, username: e.target.value })}
+                          className="mg-form-input"
+                          autoComplete="off"
+                        />
+                      </Field>
+                      <Field label="Parol" hint={editingCam?.has_password ? "Bo'sh qoldirilsa eski parol saqlanadi" : undefined}>
+                        <input
+                          type="password"
+                          value={camForm.password}
+                          onChange={(e) => setCamForm({ ...camForm, password: e.target.value })}
+                          placeholder={editingCam?.has_password ? '••••••' : ''}
+                          className="mg-form-input"
+                          autoComplete="new-password"
+                        />
+                      </Field>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="RTSP port">
+                        <input
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={camForm.rtsp_port}
+                          onChange={(e) => setCamForm({ ...camForm, rtsp_port: Number(e.target.value) })}
+                          className="mg-form-input"
+                        />
+                      </Field>
+                      <Field label="Oqim" hint="Sub-stream'ni kamerada 1280×720 qiling">
+                        <select
+                          value={camForm.stream_channel}
+                          onChange={(e) => setCamForm({ ...camForm, stream_channel: Number(e.target.value) })}
+                          className="mg-form-input"
+                        >
+                          <option value={102}>Sub-stream (102) — tavsiya</option>
+                          <option value={101}>Asosiy oqim (101) — og'ir</option>
+                        </select>
+                      </Field>
+                    </div>
+                    <div className="text-[11px] text-[var(--mg-text-muted)] flex items-center gap-2">
+                      <span className="font-mono truncate">
+                        {showRtspOverride
+                          ? 'RTSP manzil qo\'lda kiritiladi'
+                          : `rtsp://${camForm.username || '…'}:***@${camForm.ip_address || 'IP'}:${camForm.rtsp_port || 554}/Streaming/Channels/${camForm.stream_channel}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowRtspOverride(!showRtspOverride)}
+                        className="ml-auto underline shrink-0"
+                      >
+                        {showRtspOverride ? 'Avtomatik yasash' : "Boshqa URL (ixtiyoriy)"}
+                      </button>
+                    </div>
+                    {showRtspOverride && (
+                      <Field label="RTSP URL (ixtiyoriy)" hint="Faqat nostandart kamera uchun. Bo'sh bo'lsa yuqoridagi maydonlardan yasaladi">
+                        <input
+                          value={camForm.rtsp_url}
+                          onChange={(e) => setCamForm({ ...camForm, rtsp_url: e.target.value })}
+                          placeholder="rtsp://admin:parol@192.168.1.64:554/Streaming/Channels/102"
+                          className="mg-form-input font-mono"
+                        />
+                      </Field>
+                    )}
+                  </>
                 )}
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Yo'lak shlagbaumi">
@@ -911,7 +1101,7 @@ export const Devices: React.FC = () => {
 
                 {needsDevice && (
                   <>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-4 gap-3">
                       <div className="col-span-2">
                         <Field label="Kamera / kontroller IP">
                           <input
@@ -922,6 +1112,16 @@ export const Devices: React.FC = () => {
                           />
                         </Field>
                       </div>
+                      <Field label="HTTP port">
+                        <input
+                          type="number"
+                          min={1}
+                          max={65535}
+                          value={barrierForm.device_port}
+                          onChange={(e) => setBarrierForm({ ...barrierForm, device_port: Number(e.target.value) })}
+                          className="mg-form-input"
+                        />
+                      </Field>
                       <Field label={barrierForm.control_type === 'HIKVISION_GATE' ? 'Kanal' : 'Relay chiqish №'}>
                         <input
                           type="number"

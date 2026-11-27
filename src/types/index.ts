@@ -33,7 +33,11 @@ export interface Camera {
   source: CameraSource;
   barrier_id?: string | null;
   ip_address: string;
-  rtsp_url: string;
+  rtsp_url: string; // optional override; empty = built from IP, port, login
+  rtsp_port?: number;
+  stream_channel?: number; // 101 main, 102 sub-stream
+  username?: string;
+  has_password?: boolean;
   min_confidence: number;
   status: CameraStatus;
   last_heartbeat: string;
@@ -52,6 +56,7 @@ export interface Barrier {
   device_host: string;
   device_username: string;
   has_device_password: boolean;
+  device_port?: number;
   output_id: number;
   close_output_id: number;
   close_url: string;
