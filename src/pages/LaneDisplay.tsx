@@ -72,7 +72,7 @@ const SmallClock: React.FC = () => {
   );
 };
 
-const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl' }> = ({ plate, size = 'xl' }) => {
+const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl'; fontPx?: number }> = ({ plate, size = 'xl', fontPx }) => {
   const clean = plate.toUpperCase();
   const region = clean.substring(0, 2);
   let rest = clean.substring(2);
@@ -81,8 +81,8 @@ const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl' }> = ({ plate, size = 
   const text = size === 'xl' ? 'text-7xl' : 'text-5xl';
   return (
     <div
-      className={`inline-flex items-stretch bg-white text-[#111217] rounded-2xl border-[5px] border-[#111217] ring-2 ring-white/20 font-black ${text}`}
-      style={{ fontFamily: "'Roboto Mono', ui-monospace, monospace" }}
+      className={`inline-flex items-stretch whitespace-nowrap bg-white text-[#111217] rounded-2xl border-[5px] border-[#111217] ring-2 ring-white/20 font-black ${fontPx ? '' : text}`}
+      style={{ fontFamily: "'Roboto Mono', ui-monospace, monospace", ...(fontPx ? { fontSize: fontPx } : {}) }}
     >
       <div className="flex items-center gap-3 px-5 border-r-[5px] border-[#111217]">{region}</div>
       <div className="flex items-center gap-4 px-6 py-2 tracking-[0.12em]">
@@ -100,6 +100,18 @@ const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl' }> = ({ plate, size = 
       </div>
     </div>
   );
+};
+
+// Window size: the gate monitor can be landscape or portrait (mounted
+// vertically in the pillar), and the payment screen is laid out for each.
+const useViewport = () => {
+  const [vp, setVp] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return vp;
 };
 
 // Gate monitor housekeeping: browsers only enter fullscreen after a user
@@ -180,6 +192,8 @@ const Countdown: React.FC<{ until?: string }> = ({ until }) => {
 export const LaneDisplay: React.FC = () => {
   const camera = new URLSearchParams(window.location.search).get('camera') || '';
   const [state, setState] = useState<LaneDisplayState | null>(null);
+  const vp = useViewport();
+  const portrait = vp.h > vp.w;
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState(true);
   const [lanes, setLanes] = useState<{ id: string; code: string; name: string; direction: string }[]>([]);
@@ -304,7 +318,37 @@ export const LaneDisplay: React.FC = () => {
           </div>
         )}
 
-        {s === 'PAYMENT_REQUIRED' && state && (
+        {s === 'PAYMENT_REQUIRED' && state && (portrait ? (
+          // Portrait monitor: plate, time, amount, then the QR under them,
+          // all sized from the screen so nothing runs off the edge.
+          <div className="w-full flex flex-col items-center text-center" style={{ gap: vp.h * 0.03 }}>
+            {plate && <Plate plate={plate} fontPx={Math.round(vp.w * 0.075)} />}
+
+            <div className="flex justify-center" style={{ gap: vp.w * 0.1, fontSize: vp.w * 0.035 }}>
+              <Info label="Kirish" value={formatHM(state.entry_time)} />
+              <Info label="Turgan vaqti" value={formatDuration(state.duration_min)} />
+              {!!state.discount_amount && state.discount_amount > 0 && (
+                <Info label="Chegirma" value={`−${formatSum(state.discount_amount)}`} accent={BRAND.green} />
+              )}
+            </div>
+
+            <div>
+              <div className="text-white/50" style={{ fontSize: vp.w * 0.035 }}>To'lov summasi</div>
+              <div className="flex items-baseline justify-center gap-4">
+                <span className="font-semibold leading-none tabular-nums" style={{ fontSize: vp.w * 0.14 }}>
+                  {formatSum(state.amount)}
+                </span>
+                <span className="text-white/60" style={{ fontSize: vp.w * 0.05 }}>so'm</span>
+              </div>
+            </div>
+
+            {state.qr_payload ? (
+              <QRCard state={state} qrSize={Math.round(Math.min(vp.w * 0.58, vp.h * 0.34))} />
+            ) : (
+              <NoQRCard message={state.message} />
+            )}
+          </div>
+        ) : (
           <div className="w-full max-w-[1500px] grid grid-cols-[1fr_auto] gap-16 items-center">
             <div className="space-y-12">
               {plate && <Plate plate={plate} />}
@@ -329,31 +373,12 @@ export const LaneDisplay: React.FC = () => {
             </div>
 
             {state.qr_payload ? (
-              <div className="bg-white text-[#111217] rounded-[2.5rem] p-10 flex flex-col items-center gap-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]">
-                <div className="flex items-center gap-3 self-stretch justify-between">
-                  <span className="text-3xl font-semibold">Uz QR</span>
-                  {state.expires_at && (
-                    <span className="text-xl px-4 py-1.5 rounded-full bg-[#F1F3F7] text-[#111217]/70">
-                      <Countdown until={state.expires_at} />
-                    </span>
-                  )}
-                </div>
-                <QRCodeSVG value={state.qr_payload} size={400} level="M" marginSize={0} fgColor={BRAND.ink} />
-                <p className="max-w-[400px] text-center text-2xl leading-snug font-medium">
-                  Istalgan bank ilovasida ekrandagi QR-kodni skanerlang
-                </p>
-                {state.qr_payload.startsWith('MOCK-') && (
-                  <span className="text-lg font-semibold text-[#FF4639]">Sinov rejimi — haqiqiy to'lov emas</span>
-                )}
-              </div>
+              <QRCard state={state} qrSize={Math.round(Math.min(400, vp.h * 0.45, vp.w * 0.3))} />
             ) : (
-              <div className="w-[480px] rounded-[2.5rem] bg-[#1B1D24] border border-[#2A2D38] p-12 flex flex-col items-center text-center gap-6">
-                <AlertTriangle className="w-20 h-20" style={{ color: BRAND.amber }} />
-                <p className="text-3xl font-semibold leading-snug">{state.message || "To'lovni kassada amalga oshiring"}</p>
-              </div>
+              <NoQRCard message={state.message} />
             )}
           </div>
-        )}
+        ))}
 
         {(s === 'PAID' || s === 'FREE') && (
           <div className="text-center flex flex-col items-center gap-12">
@@ -381,6 +406,41 @@ export const LaneDisplay: React.FC = () => {
     </Screen>
   );
 };
+
+const QRCard: React.FC<{ state: LaneDisplayState; qrSize: number }> = ({ state, qrSize }) => {
+  const mock = state.qr_payload!.startsWith('MOCK-') || state.qr_payload!.includes('/demo-pay/');
+  return (
+    <div
+      className="bg-white text-[#111217] rounded-[2.5rem] flex flex-col items-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]"
+      style={{ padding: Math.round(qrSize * 0.09), gap: Math.round(qrSize * 0.05) }}
+    >
+      <div className="flex items-center gap-3 self-stretch justify-between" style={{ fontSize: Math.max(18, qrSize * 0.07) }}>
+        <span className="font-semibold">Uz QR</span>
+        {state.expires_at && (
+          <span className="px-4 py-1.5 rounded-full bg-[#F1F3F7] text-[#111217]/70" style={{ fontSize: '0.7em' }}>
+            <Countdown until={state.expires_at} />
+          </span>
+        )}
+      </div>
+      <QRCodeSVG value={state.qr_payload!} size={qrSize} level="M" marginSize={0} fgColor={BRAND.ink} />
+      <p className="text-center leading-snug font-medium" style={{ maxWidth: qrSize, fontSize: Math.max(16, qrSize * 0.055) }}>
+        Istalgan bank ilovasida ekrandagi QR-kodni skanerlang
+      </p>
+      {mock && (
+        <span className="font-semibold text-[#FF4639]" style={{ fontSize: Math.max(14, qrSize * 0.042) }}>
+          Sinov rejimi — haqiqiy to'lov emas
+        </span>
+      )}
+    </div>
+  );
+};
+
+const NoQRCard: React.FC<{ message?: string }> = ({ message }) => (
+  <div className="w-[min(480px,85vw)] rounded-[2.5rem] bg-[#1B1D24] border border-[#2A2D38] p-12 flex flex-col items-center text-center gap-6">
+    <AlertTriangle className="w-20 h-20" style={{ color: BRAND.amber }} />
+    <p className="text-3xl font-semibold leading-snug">{message || "To'lovni kassada amalga oshiring"}</p>
+  </div>
+);
 
 const Screen: React.FC<{ offline: boolean; children: React.ReactNode }> = ({ offline, children }) => {
   const { fullscreen, cursorIdle } = useKioskScreen();
@@ -410,7 +470,7 @@ const Screen: React.FC<{ offline: boolean; children: React.ReactNode }> = ({ off
 
 const Info: React.FC<{ label: string; value: string; accent?: string }> = ({ label, value, accent }) => (
   <div>
-    <div className="text-2xl text-white/50">{label}</div>
+    <div className="text-[0.8em] text-white/50">{label}</div>
     <div className="font-semibold mt-1" style={accent ? { color: accent } : undefined}>
       {value}
     </div>
