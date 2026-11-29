@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
-import { Car, Lock, User, ShieldAlert, ArrowRight } from 'lucide-react';
+import { Car, Lock, User, ShieldAlert, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,16 +75,19 @@ export const Login: React.FC = () => {
                 Foydalanuvchi nomi
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-[var(--mg-text-muted)] absolute left-3.5 top-3" />
+                <User className="w-4 h-4 text-[var(--mg-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {/* pl-10! — .mg-form-input sets padding outside Tailwind's
+                    layers, so a plain pl-10 would lose and the icon would
+                    cover the text. */}
                 <input
                   type="text"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Login"
+                  placeholder="Loginingizni kiriting"
                   autoComplete="username"
                   autoFocus
-                  className="mg-form-input pl-10"
+                  className="mg-form-input pl-10!"
                 />
               </div>
             </div>
@@ -93,16 +97,25 @@ export const Login: React.FC = () => {
                 Parol
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-[var(--mg-text-muted)] absolute left-3.5 top-3" />
+                <Lock className="w-4 h-4 text-[var(--mg-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Parolingizni kiriting"
                   autoComplete="current-password"
-                  className="mg-form-input pl-10"
+                  className="mg-form-input pl-10! pr-11!"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-md flex items-center justify-center text-[var(--mg-text-muted)] hover:text-[var(--mg-text-primary)] hover:bg-[var(--mg-surface-2)] transition-colors"
+                  aria-label={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                  title={showPassword ? "Parolni yashirish" : "Parolni ko'rsatish"}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
