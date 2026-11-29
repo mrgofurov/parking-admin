@@ -27,7 +27,9 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // A failed login is also a 401: let the login form show the message.
+    const isLogin = error.config?.url?.includes('/auth/login');
+    if (error.response?.status === 401 && !isLogin) {
       localStorage.removeItem('parking_token');
       localStorage.removeItem('parking_user');
       if (window.location.pathname !== '/login') {

@@ -13,6 +13,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ROLE_LABELS } from '../../utils/roles';
 
 interface SidebarProps {
   currentTab: string;
@@ -113,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
             </div>
             <div className="text-[11px] text-[var(--mg-text-secondary)] capitalize truncate flex items-center gap-1">
               <ShieldCheck className="w-3 h-3 text-[var(--mg-success)]" />
-              <span>{user?.role || 'Admin'}</span>
+              <span>{user?.role ? ROLE_LABELS[user.role] || user.role : ''}</span>
             </div>
           </div>
         </div>

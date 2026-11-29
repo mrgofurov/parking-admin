@@ -5,8 +5,8 @@ import { Car, Lock, User, ShieldAlert, ArrowRight } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const { login } = useAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('admin123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,11 +27,6 @@ export const Login: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleQuickFill = (u: string, p: string) => {
-    setUsername(u);
-    setPassword(p);
   };
 
   return (
@@ -85,7 +80,9 @@ export const Login: React.FC = () => {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="admin yoki operator"
+                  placeholder="Login"
+                  autoComplete="username"
+                  autoFocus
                   className="mg-form-input pl-10"
                 />
               </div>
@@ -103,6 +100,7 @@ export const Login: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
+                  autoComplete="current-password"
                   className="mg-form-input pl-10"
                 />
               </div>
@@ -117,32 +115,6 @@ export const Login: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Demo Credentials Quick-Fill */}
-          <div className="mt-8 pt-6 border-t border-[var(--mg-border)]">
-            <div className="text-[11px] font-semibold text-[var(--mg-text-secondary)] uppercase tracking-wider mb-2.5 text-center">
-              Tezkor Sinov Kirishlari:
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill('admin', 'admin123')}
-                className="p-2.5 rounded-xl bg-[var(--mg-surface-2)] hover:bg-[var(--mg-border)] border border-[var(--mg-border)] text-left text-xs transition-colors"
-              >
-                <div className="font-bold text-[var(--mg-text-primary)]">Admin</div>
-                <div className="text-[11px] text-[var(--mg-text-secondary)]">admin / admin123</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill('operator', 'operator123')}
-                className="p-2.5 rounded-xl bg-[var(--mg-surface-2)] hover:bg-[var(--mg-border)] border border-[var(--mg-border)] text-left text-xs transition-colors"
-              >
-                <div className="font-bold text-[var(--mg-text-primary)]">Operator</div>
-                <div className="text-[11px] text-[var(--mg-text-secondary)]">operator / operator123</div>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

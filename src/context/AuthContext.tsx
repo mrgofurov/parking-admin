@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
 import api from '../api/client';
+import { isAdminRole } from '../utils/roles';
 
 interface AuthContextType {
   user: User | null;
@@ -9,6 +10,7 @@ interface AuthContextType {
   logout: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   loading: boolean;
 }
 
@@ -31,6 +33,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem('parking_token');
         localStorage.removeItem('parking_user');
       }
+      // The saved user may be stale (role changed, account blocked): refresh
+      // it. A 401 here is handled by the api client (logs out).
+      api
+        .get('/auth/me')
+        .then((res) => {
+          if (res.data.success) {
+            setUser(res.data.data);
+            localStorage.setItem('parking_user', JSON.stringify(res.data.data));
+          }
+        })
+        .catch(() => {});
     }
     setLoading(false);
   }, []);
@@ -57,7 +70,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         isAuthenticated: !!token && !!user,
-        isAdmin: user?.role === 'ADMIN',
+        isAdmin: isAdminRole(user?.role),
+        isSuperAdmin: user?.role === 'SUPERADMIN',
         loading,
       }}
     >

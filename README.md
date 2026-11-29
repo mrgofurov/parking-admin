@@ -36,8 +36,10 @@ npm run dev
 Panel `http://localhost:5173` manzilida ochiladi.
 
 ### Boshlang'ich kirish:
-- **Admin**: `admin` / `admin123`
-- **Operator**: `operator` / `operator123`
+Backend `.env` dagi `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` bilan kiring. Qolgan foydalanuvchilar "Tizim Sozlamalari" bo'limida qo'shiladi:
+- **Superadmin** — administrator va operator qo'shadi/tahrirlaydi (o'zi faqat `.env` orqali boshqariladi)
+- **Administrator** — tizim sozlamalari, faqat operatorlarni boshqaradi
+- **Operator** — kundalik ish, foydalanuvchilarni boshqarmaydi
 
 ## Yo'lak monitori (narx ekrani)
 

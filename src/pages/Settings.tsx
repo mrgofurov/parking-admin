@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { Branch, User } from '../types';
+import { Branch, User, UserRole } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { ROLE_LABELS, assignableRoles, canManageRole } from '../utils/roles';
 import { useBranch } from '../context/BranchContext';
 import {
   Settings as SettingsIcon,
@@ -15,10 +17,13 @@ import {
   MapPin,
   Car,
   Shield,
+  Crown,
 } from 'lucide-react';
 
 export const Settings: React.FC = () => {
   const { branches, refreshBranches } = useBranch();
+  const { user: me } = useAuth();
+  const roleOptions = assignableRoles(me?.role);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -37,13 +42,13 @@ export const Settings: React.FC = () => {
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
-  const [newRole, setNewRole] = useState<'ADMIN' | 'OPERATOR'>('OPERATOR');
+  const [newRole, setNewRole] = useState<UserRole>('OPERATOR');
   const [newUserBranchId, setNewUserBranchId] = useState<string>('');
   const [savingUser, setSavingUser] = useState(false);
 
   // Edit user state
   const [editFullName, setEditFullName] = useState('');
-  const [editRole, setEditRole] = useState<'ADMIN' | 'OPERATOR'>('OPERATOR');
+  const [editRole, setEditRole] = useState<UserRole>('OPERATOR');
   const [editBranchId, setEditBranchId] = useState<string>('');
   const [editPassword, setEditPassword] = useState('');
   const [editActive, setEditActive] = useState(true);
@@ -322,7 +327,7 @@ export const Settings: React.FC = () => {
             </div>
           </div>
           <button
-            onClick={() => setShowUserModal(true)}
+            onClick={() => { setNewRole('OPERATOR'); setShowUserModal(true); }}
             className="mg-btn mg-btn-secondary text-xs"
           >
             <Plus className="w-3.5 h-3.5 mr-1" />
@@ -348,11 +353,14 @@ export const Settings: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                       <span className="text-[var(--mg-text-muted)] font-mono text-[10px]">@{u.username}</span>
-                      <span className={`mg-badge text-[10px] ${u.role === 'ADMIN' ? 'mg-badge-primary' : 'mg-badge-neutral'}`}>
-                        {u.role === 'ADMIN' ? (
-                          <><Shield className="w-2.5 h-2.5 mr-0.5" /> Admin</>
-                        ) : 'Operator'}
+                      <span className={`mg-badge text-[10px] ${u.role === 'OPERATOR' ? 'mg-badge-neutral' : 'mg-badge-primary'}`}>
+                        {u.role === 'SUPERADMIN' && <Crown className="w-2.5 h-2.5 mr-0.5" />}
+                        {u.role === 'ADMIN' && <Shield className="w-2.5 h-2.5 mr-0.5" />}
+                        {ROLE_LABELS[u.role] || u.role}
                       </span>
+                      {u.id === me?.id && (
+                        <span className="mg-badge mg-badge-neutral text-[10px]">Siz</span>
+                      )}
                       {bName && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--mg-accent)]/10 text-[var(--mg-accent)]">
                           <Building2 className="w-2.5 h-2.5" />
@@ -367,14 +375,21 @@ export const Settings: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => openEditUser(u)}
-                    className="p-2 rounded-lg text-[var(--mg-text-muted)] hover:text-[var(--mg-accent)] hover:bg-[var(--mg-accent)]/10 transition-colors"
-                    title="Tahrirlash"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  {u.username !== 'admin' && (
+                  {u.role === 'SUPERADMIN' && (
+                    <span className="text-[10px] text-[var(--mg-text-muted)] pr-1" title="Login va parol backend .env faylida">
+                      .env orqali
+                    </span>
+                  )}
+                  {u.role !== 'SUPERADMIN' && (canManageRole(me?.role, u.role) || u.id === me?.id) && (
+                    <button
+                      onClick={() => openEditUser(u)}
+                      className="p-2 rounded-lg text-[var(--mg-text-muted)] hover:text-[var(--mg-accent)] hover:bg-[var(--mg-accent)]/10 transition-colors"
+                      title="Tahrirlash"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                    </button>
+                  )}
+                  {canManageRole(me?.role, u.role) && u.id !== me?.id && (
                     <button
                       onClick={() => handleDeleteUser(u.id)}
                       className="p-2 rounded-lg text-[var(--mg-text-muted)] hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
@@ -480,14 +495,15 @@ export const Settings: React.FC = () => {
               </div>
               <div className="mg-form-group">
                 <label className="mg-form-label">Parol *</label>
-                <input type="password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" className="mg-form-input" />
+                <input type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Kamida 6 ta belgi" className="mg-form-input" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="mg-form-group">
                   <label className="mg-form-label">Roli</label>
-                  <select value={newRole} onChange={(e) => setNewRole(e.target.value as any)} className="mg-form-input">
-                    <option value="OPERATOR">Operator</option>
-                    <option value="ADMIN">Administrator</option>
+                  <select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)} className="mg-form-input" disabled={roleOptions.length < 2}>
+                    {roleOptions.map((r) => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="mg-form-group">
@@ -532,9 +548,15 @@ export const Settings: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div className="mg-form-group">
                   <label className="mg-form-label">Roli</label>
-                  <select value={editRole} onChange={(e) => setEditRole(e.target.value as any)} className="mg-form-input" disabled={editingUser.username === 'admin'}>
-                    <option value="OPERATOR">Operator</option>
-                    <option value="ADMIN">Administrator</option>
+                  <select
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    className="mg-form-input"
+                    disabled={editingUser.id === me?.id || roleOptions.length < 2}
+                  >
+                    {(roleOptions.includes(editRole) ? roleOptions : [editRole, ...roleOptions]).map((r) => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))}
                   </select>
                 </div>
                 <div className="mg-form-group">
@@ -549,7 +571,7 @@ export const Settings: React.FC = () => {
               </div>
               <div className="mg-form-group">
                 <label className="mg-form-label">Yangi Parol (bo'sh qoldirsangiz o'zgarmaydi)</label>
-                <input type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)} placeholder="••••••••" className="mg-form-input" />
+                <input type="password" minLength={6} value={editPassword} onChange={(e) => setEditPassword(e.target.value)} placeholder="••••••••" className="mg-form-input" />
               </div>
               <div className="flex items-center gap-2 py-1">
                 <input
@@ -558,7 +580,7 @@ export const Settings: React.FC = () => {
                   checked={editActive}
                   onChange={(e) => setEditActive(e.target.checked)}
                   className="w-4 h-4 rounded cursor-pointer accent-[var(--mg-accent)]"
-                  disabled={editingUser.username === 'admin'}
+                  disabled={editingUser.id === me?.id}
                 />
                 <label htmlFor="edit-active" className="text-xs text-[var(--mg-text-secondary)] cursor-pointer">
                   Aktiv (tizimga kira oladi)
