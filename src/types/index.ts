@@ -41,6 +41,25 @@ export interface Camera {
   min_confidence: number;
   status: CameraStatus;
   last_heartbeat: string;
+  health?: DeviceHealth;
+}
+
+// Last online / offline check by the backend's device monitor.
+export type DeviceHealthStatus = 'ONLINE' | 'OFFLINE' | 'SOFTWARE' | 'NOT_CONFIGURED';
+
+export interface DeviceHealth {
+  status: DeviceHealthStatus;
+  online: boolean;
+  message: string;
+  ping_ms: number;
+  via_agent: boolean;
+  checked_at: string;
+  since: string; // when status last changed
+}
+
+export interface DeviceStatusMap {
+  cameras: Record<string, DeviceHealth>;
+  barriers: Record<string, DeviceHealth>;
 }
 
 export type BarrierControlType = 'HIKVISION_IO' | 'HIKVISION_GATE' | 'HTTP_RELAY' | 'NONE';
@@ -64,6 +83,7 @@ export interface Barrier {
   // device-agent that executes this barrier's commands (null = the backend itself)
   agent_id?: string | null;
   last_triggered_at?: string;
+  health?: DeviceHealth;
 }
 
 // Device-agent on a parking's local network (keeps a WebSocket to the backend).

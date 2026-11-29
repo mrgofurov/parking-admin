@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { Camera, Barrier, BarrierControlType, CameraSource, DeviceAgent } from '../types';
+import { Camera, Barrier, BarrierControlType, CameraSource, DeviceAgent, DeviceHealth, DeviceStatusMap } from '../types';
 import {
   Video,
   RefreshCw,
@@ -119,6 +119,8 @@ export const Devices: React.FC = () => {
     [id: string]: { message: string; isAlive: boolean };
   }>({});
   const [openingId, setOpeningId] = useState<string | null>(null);
+  // live online / offline of cameras and barriers (backend device monitor)
+  const [deviceStatus, setDeviceStatus] = useState<DeviceStatusMap>({ cameras: {}, barriers: {} });
 
   const fetchData = async () => {
     setLoading(true);
@@ -153,14 +155,25 @@ export const Devices: React.FC = () => {
     return () => clearInterval(t);
   }, []);
 
+  // cameras / barriers too: the backend checks them every ~30 s
+  const refreshDeviceStatus = () =>
+    api
+      .get('/devices/status')
+      .then((r) => r.data.success && setDeviceStatus(r.data.data))
+      .catch(() => {}); // older backend without the monitor
+  useEffect(() => {
+    refreshDeviceStatus();
+    const t = setInterval(refreshDeviceStatus, 10000);
+    return () => clearInterval(t);
+  }, []);
+  const camHealth = (cam: Camera) => deviceStatus.cameras[cam.id] || cam.health;
+  const barrierHealth = (b: Barrier) => deviceStatus.barriers[b.id] || b.health;
+
   const copy = (text: string, key: string) => {
     navigator.clipboard?.writeText(text);
     setCopied(key);
     setTimeout(() => setCopied(null), 1500);
   };
-
-  const isOnline = (cam: Camera) =>
-    cam.last_heartbeat && Date.now() - new Date(cam.last_heartbeat).getTime() < 5 * 60 * 1000;
 
   // ---- camera CRUD ----
   const openAddCam = () => {
@@ -478,15 +491,13 @@ export const Devices: React.FC = () => {
             const key = cam.code || cam.id;
             const webhookPath = `/api/v1/anpr/hikvision/${key}`;
             const displayUrl = `${window.location.origin}/display?camera=${encodeURIComponent(key)}`;
-            const online = isOnline(cam);
+            const health = camHealth(cam);
             return (
               <div key={cam.id} className="mg-card flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-3 gap-2">
                     <span className="font-bold text-[14px] text-[var(--mg-text-primary)]">{cam.name}</span>
-                    <span className={`mg-badge ${online ? 'mg-badge-success' : 'mg-badge-danger'} font-bold`}>
-                      {online ? 'ONLINE' : 'SIGNAL YO\'Q'}
-                    </span>
+                    <HealthBadge health={health} />
                   </div>
 
                   <div className="space-y-1.5 text-xs text-[var(--mg-text-secondary)]">
@@ -509,9 +520,10 @@ export const Devices: React.FC = () => {
                       />
                     )}
                     <Row label="Shlagbaum" value={barrierName(cam.barrier_id) || 'Avtomatik (yo\'nalish bo\'yicha)'} />
+                    <HealthRow health={health} />
                     <Row
                       label="Oxirgi signal"
-                      value={cam.last_heartbeat ? new Date(cam.last_heartbeat).toLocaleString('uz-UZ') : '—'}
+                      value={cam.last_heartbeat && !cam.last_heartbeat.startsWith('0001') ? formatDateTime(cam.last_heartbeat) : '—'}
                     />
                   </div>
 
@@ -603,14 +615,18 @@ export const Devices: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <span className="font-bold text-[14px] text-[var(--mg-text-primary)]">{b.name}</span>
-                    <span className={`mg-badge ${b.status === 'OPEN' ? 'mg-badge-success' : 'mg-badge-danger'} font-bold`}>
-                      {b.status === 'OPEN' ? 'OCHIQ' : 'YOPIQ'}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <HealthBadge health={barrierHealth(b)} />
+                      <span className={`mg-badge ${b.status === 'OPEN' ? 'mg-badge-success' : 'mg-badge-neutral'} font-bold`}>
+                        {b.status === 'OPEN' ? 'OCHIQ' : 'YOPIQ'}
+                      </span>
+                    </div>
                   </div>
                   <div className="space-y-1.5 text-xs text-[var(--mg-text-secondary)]">
                     <Row label="Yo'nalish" value={b.direction === 'ENTRY' ? 'Kirish' : 'Chiqish'} />
                     <Row label="Boshqaruv" value={controlLabel(b.control_type)} />
                     <Row label="Qurilma" value={target || "Sozlanmagan"} mono />
+                    <HealthRow health={barrierHealth(b)} />
                     {b.agent_id && (
                       <Row
                         label="Agent orqali"
@@ -1223,6 +1239,65 @@ export const Devices: React.FC = () => {
         defaultCameraId={selectedConfigCam as 'cam-entry' | 'cam-exit'}
         onSuccess={() => fetchData()}
       />
+    </div>
+  );
+};
+
+const HEALTH_BADGE: Record<string, { label: string; cls: string }> = {
+  ONLINE: { label: 'ONLAYN', cls: 'mg-badge-success' },
+  OFFLINE: { label: 'OFLAYN', cls: 'mg-badge-danger' },
+  SOFTWARE: { label: 'DASTURIY', cls: 'mg-badge-neutral' },
+  NOT_CONFIGURED: { label: 'SOZLANMAGAN', cls: 'mg-badge-neutral' },
+};
+
+// Online / offline badge, like the device-agent one.
+const HealthBadge: React.FC<{ health?: DeviceHealth }> = ({ health }) => {
+  const b = health ? HEALTH_BADGE[health.status] : undefined;
+  return (
+    <span
+      className={`mg-badge ${b?.cls || 'mg-badge-neutral'} font-bold inline-flex items-center gap-1`}
+      title={health?.message || 'Hali tekshirilmadi'}
+    >
+      {health?.status === 'ONLINE' && <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />}
+      {b?.label || 'TEKSHIRILMOQDA'}
+    </span>
+  );
+};
+
+const sinceText = (iso?: string) => {
+  if (!iso) return '';
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} daq`;
+  if (s < 86400) return `${Math.floor(s / 3600)} soat`;
+  return `${Math.floor(s / 86400)} kun`;
+};
+
+// "Aloqa" row: why it is online / offline, and for how long.
+const HealthRow: React.FC<{ health?: DeviceHealth }> = ({ health }) => {
+  if (!health) return <Row label="Aloqa" value="tekshirilmoqda…" />;
+  const color =
+    health.status === 'OFFLINE'
+      ? 'text-[var(--mg-danger)]'
+      : health.status === 'ONLINE'
+        ? 'text-[var(--mg-success)]'
+        : 'text-[var(--mg-text-secondary)]';
+  const since = health.status === 'ONLINE' || health.status === 'OFFLINE' ? ` · ${sinceText(health.since)} dan beri` : '';
+  return (
+    <div className="py-1 border-b border-[var(--mg-border)] last:border-0">
+      <div className="flex justify-between gap-3">
+        <span>Aloqa:</span>
+        <span className={`font-semibold text-right ${color}`}>
+          {health.status === 'ONLINE' ? 'bor' : health.status === 'OFFLINE' ? "yo'q" : '—'}
+          {since}
+          {health.via_agent && <span className="text-[var(--mg-text-muted)] font-normal"> · agent orqali</span>}
+        </span>
+      </div>
+      {health.message && (
+        <div className="text-[11px] text-[var(--mg-text-muted)] mt-0.5 text-right truncate" title={health.message}>
+          {health.message}
+        </div>
+      )}
     </div>
   );
 };
