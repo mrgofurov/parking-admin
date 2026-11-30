@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { TestQRModal } from '../components/common/TestQRModal';
 import { Payment, ReceiptData } from '../types';
 import {
   Printer,
@@ -20,6 +22,8 @@ export const Payments: React.FC = () => {
 
   // Thermal Receipt Modal
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(null);
+  const { isSuperAdmin } = useAuth();
+  const [testQROpen, setTestQROpen] = useState(false);
 
   const fetchPayments = async () => {
     setLoading(true);
@@ -68,14 +72,21 @@ export const Payments: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={fetchPayments}
-          className="mg-btn mg-btn-secondary self-start sm:self-auto"
-        >
-          <RefreshCw className="w-4 h-4 text-[var(--mg-text-secondary)]" />
-          <span>Yangilash</span>
-        </button>
+        <div className="flex gap-2 self-start sm:self-auto">
+          {isSuperAdmin && (
+            <button onClick={() => setTestQROpen(true)} className="mg-btn mg-btn-secondary">
+              <QrCode className="w-4 h-4 text-[var(--mg-text-secondary)]" />
+              <span>Sinov QR</span>
+            </button>
+          )}
+          <button onClick={fetchPayments} className="mg-btn mg-btn-secondary">
+            <RefreshCw className="w-4 h-4 text-[var(--mg-text-secondary)]" />
+            <span>Yangilash</span>
+          </button>
+        </div>
       </div>
+
+      {testQROpen && <TestQRModal onClose={() => setTestQROpen(false)} onPaid={fetchPayments} />}
 
       {/* Payments Table Card */}
       <div className="mg-table-card">
