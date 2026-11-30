@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, AlertTriangle, WifiOff } from 'lucide-react';
 import { LaneDisplayState } from '../types';
+import { cleanPlate, formatUzbekRest, isUzbekPlate } from '../utils/plate';
 
 // Customer-facing lane monitor (Magnit brand). Open on the screen at the gate:
 //   /display?camera=cam-exit
@@ -73,17 +74,22 @@ const SmallClock: React.FC = () => {
 };
 
 const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl'; fontPx?: number }> = ({ plate, size = 'xl', fontPx }) => {
-  const clean = plate.toUpperCase();
+  const clean = cleanPlate(plate);
   const region = clean.substring(0, 2);
-  let rest = clean.substring(2);
-  if (/^[A-Z]\d{3}[A-Z]{2}$/.test(rest)) rest = `${rest[0]} ${rest.substring(1, 4)} ${rest.substring(4)}`;
-  else if (/^\d{3}[A-Z]{3}$/.test(rest)) rest = `${rest.substring(0, 3)} ${rest.substring(3)}`;
+  const rest = formatUzbekRest(clean.substring(2));
   const text = size === 'xl' ? 'text-7xl' : 'text-5xl';
+  const boxClass = `inline-flex items-stretch whitespace-nowrap bg-white text-[#111217] rounded-2xl border-[5px] border-[#111217] ring-2 ring-white/20 font-black ${fontPx ? '' : text}`;
+  const boxStyle = { fontFamily: "'Roboto Mono', ui-monospace, monospace", ...(fontPx ? { fontSize: fontPx } : {}) };
+  if (!isUzbekPlate(clean)) {
+    // Foreign plate: shown as read, without the Uzbek region box and flag
+    return (
+      <div className={boxClass} style={boxStyle}>
+        <div className="flex items-center px-6 py-2 tracking-[0.12em]">{clean}</div>
+      </div>
+    );
+  }
   return (
-    <div
-      className={`inline-flex items-stretch whitespace-nowrap bg-white text-[#111217] rounded-2xl border-[5px] border-[#111217] ring-2 ring-white/20 font-black ${fontPx ? '' : text}`}
-      style={{ fontFamily: "'Roboto Mono', ui-monospace, monospace", ...(fontPx ? { fontSize: fontPx } : {}) }}
-    >
+    <div className={boxClass} style={boxStyle}>
       <div className="flex items-center gap-3 px-5 border-r-[5px] border-[#111217]">{region}</div>
       <div className="flex items-center gap-4 px-6 py-2 tracking-[0.12em]">
         {rest}
