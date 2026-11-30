@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, AlertTriangle, WifiOff } from 'lucide-react';
+import { Check, AlertTriangle, WifiOff, Lock, LockOpen } from 'lucide-react';
 import { LaneDisplayState } from '../types';
 import { cleanPlate, formatUzbekRest, isUzbekPlate } from '../utils/plate';
 
@@ -182,6 +182,149 @@ const useKioskScreen = () => {
   }, []);
 
   return { fullscreen, cursorIdle };
+};
+
+// Touch lock: the gate monitor is a touchscreen anyone walking by can reach,
+// so it starts locked and ignores touches (taps, long-press menus, pinch zoom,
+// swipes). The operator unlocks it by tapping the small dot in the bottom-left
+// corner UNLOCK_TAPS times in quick succession. It locks itself again after
+// RELOCK_MS without a touch, on the lock button, or on a page reload.
+const UNLOCK_TAPS = 5;
+const TAP_GAP_MS = 1500; // max pause between taps on the dot
+const RELOCK_MS = 60_000;
+
+const useTouchLock = () => {
+  const [locked, setLocked] = useState(true);
+  const [taps, setTaps] = useState(0);
+  const [relockAt, setRelockAt] = useState(0);
+  const lastTap = React.useRef(0);
+
+  // While locked, swallow the browser gestures that a plain overlay can't stop
+  // on its own. These listeners must be non-passive to be allowed to cancel.
+  useEffect(() => {
+    if (!locked) return;
+    const block = (e: Event) => e.preventDefault();
+    const blockZoomWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    const opts = { passive: false, capture: true } as const;
+    const events = ['touchmove', 'contextmenu', 'selectstart', 'dragstart', 'dblclick', 'gesturestart'];
+    events.forEach((ev) => document.addEventListener(ev, block, opts));
+    document.addEventListener('wheel', blockZoomWheel, opts);
+    return () => {
+      events.forEach((ev) => document.removeEventListener(ev, block, opts));
+      document.removeEventListener('wheel', blockZoomWheel, opts);
+    };
+  }, [locked]);
+
+  // No swipe-back / pull-to-refresh on the page itself.
+  useEffect(() => {
+    const html = document.documentElement;
+    const prev = html.style.overscrollBehavior;
+    html.style.overscrollBehavior = 'none';
+    return () => {
+      html.style.overscrollBehavior = prev;
+    };
+  }, []);
+
+  // Re-lock after RELOCK_MS without a touch; any touch pushes it back.
+  useEffect(() => {
+    if (locked) return;
+    const bump = () => setRelockAt(Date.now() + RELOCK_MS);
+    bump();
+    window.addEventListener('pointerdown', bump, true);
+    window.addEventListener('keydown', bump, true);
+    return () => {
+      window.removeEventListener('pointerdown', bump, true);
+      window.removeEventListener('keydown', bump, true);
+    };
+  }, [locked]);
+
+  useEffect(() => {
+    if (locked || !relockAt) return;
+    const t = setTimeout(() => setLocked(true), Math.max(0, relockAt - Date.now()));
+    return () => clearTimeout(t);
+  }, [locked, relockAt]);
+
+  const tapDot = () => {
+    const now = Date.now();
+    const n = now - lastTap.current <= TAP_GAP_MS ? taps + 1 : 1;
+    lastTap.current = now;
+    if (n >= UNLOCK_TAPS) {
+      setTaps(0);
+      setLocked(false);
+    } else {
+      setTaps(n);
+    }
+  };
+
+  // A tap anywhere else, or a pause, starts the count over.
+  const resetTaps = () => setTaps(0);
+  useEffect(() => {
+    if (!taps) return;
+    const t = setTimeout(resetTaps, TAP_GAP_MS);
+    return () => clearTimeout(t);
+  }, [taps]);
+
+  const lock = () => {
+    setTaps(0);
+    setLocked(true);
+  };
+
+  return { locked, taps, relockAt, tapDot, resetTaps, lock };
+};
+
+const TouchLock: React.FC<{ lockState: ReturnType<typeof useTouchLock> }> = ({ lockState }) => {
+  const { locked, taps, relockAt, tapDot, resetTaps, lock } = lockState;
+  const now = useNow();
+
+  if (locked) {
+    return (
+      <>
+        {/* Catches every touch on the screen; touch-action:none stops pan/zoom. */}
+        <div
+          className="fixed inset-0 z-50"
+          style={{ touchAction: 'none' }}
+          onPointerDown={resetTaps}
+          onContextMenu={(e) => e.preventDefault()}
+        />
+        {/* The unlock dot: small to the eye, finger-sized to touch. */}
+        <button
+          type="button"
+          aria-label="Ekranni ochish"
+          className="fixed bottom-0 left-0 z-[60] w-20 h-20 flex items-center justify-center outline-none"
+          style={{ touchAction: 'none', WebkitTapHighlightColor: 'transparent' }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            tapDot();
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <span
+            className="block w-3 h-3 rounded-full bg-white transition-opacity duration-150"
+            style={{ opacity: 0.18 + taps * 0.14 }}
+          />
+        </button>
+      </>
+    );
+  }
+
+  const left = Math.min(RELOCK_MS / 1000, Math.max(0, Math.ceil((relockAt - now.getTime()) / 1000)));
+  return (
+    <div className="fixed bottom-6 left-6 z-[60] flex items-center gap-4 pl-5 pr-2 py-2 rounded-full bg-[#1B1D24] border border-[#2A2D38] text-lg text-white/80">
+      <LockOpen className="w-5 h-5" style={{ color: BRAND.amber }} />
+      <span>
+        Ekran ochiq · <span className="tabular-nums">{Math.floor(left / 60)}:{pad(left % 60)}</span>
+      </span>
+      <button
+        type="button"
+        onClick={lock}
+        className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-[#111217] font-semibold"
+      >
+        <Lock className="w-4 h-4" /> Qulflash
+      </button>
+    </div>
+  );
 };
 
 const Countdown: React.FC<{ until?: string }> = ({ until }) => {
@@ -450,6 +593,7 @@ const NoQRCard: React.FC<{ message?: string }> = ({ message }) => (
 
 const Screen: React.FC<{ offline: boolean; children: React.ReactNode }> = ({ offline, children }) => {
   const { fullscreen, cursorIdle } = useKioskScreen();
+  const lockState = useTouchLock();
   return (
     <div
       className="h-screen w-screen overflow-hidden bg-[#111217] text-white flex flex-col select-none relative"
@@ -470,6 +614,7 @@ const Screen: React.FC<{ offline: boolean; children: React.ReactNode }> = ({ off
           <span>Aloqa tiklanmoqda…</span>
         </div>
       )}
+      <TouchLock lockState={lockState} />
     </div>
   );
 };
