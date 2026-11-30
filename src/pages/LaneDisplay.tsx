@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, AlertTriangle, WifiOff, Lock, LockOpen } from 'lucide-react';
+import { Check, AlertTriangle, WifiOff, Lock, LockOpen, Smartphone, Timer } from 'lucide-react';
 import { LaneDisplayState } from '../types';
 import { cleanPlate, formatUzbekRest, isUzbekPlate } from '../utils/plate';
 
@@ -21,6 +21,10 @@ const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avg
 const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba', 'juma', 'shanba'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
+// Sizes are in vmin (1% of the shorter screen side): a vertical 1080x1920
+// monitor and a horizontal 1920x1080 one get the same proportions and only
+// the layout direction changes.
+const v = (n: number) => `${n}vmin`;
 const formatSum = (n?: number) => Math.round(n ?? 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const formatHM = (iso?: string) => {
   if (!iso) return '—';
@@ -43,21 +47,21 @@ const useNow = (everyMs = 1000) => {
   return now;
 };
 
-const Logo: React.FC<{ className?: string }> = ({ className = '' }) => (
+const Logo: React.FC<{ className?: string; style?: React.CSSProperties }> = ({ className = '', style }) => (
   // MagnitLogo.svg is black; invert turns it white on the dark screen.
-  <img src="/MagnitLogo.svg" alt="Magnit" className={`invert select-none ${className}`} draggable={false} />
+  <img src="/MagnitLogo.svg" alt="Magnit" className={`invert select-none ${className}`} style={style} draggable={false} />
 );
 
 const BigClock: React.FC = () => {
   const now = useNow();
   return (
     <div className="text-center">
-      <div className="font-light tabular-nums leading-none tracking-tight text-white text-[clamp(8rem,22vw,20rem)]">
+      <div className="font-light tabular-nums leading-none tracking-tight text-white" style={{ fontSize: v(24) }}>
         {pad(now.getHours())}
         <span className={`transition-opacity duration-300 ${now.getSeconds() % 2 ? 'opacity-30' : 'opacity-100'}`}>:</span>
         {pad(now.getMinutes())}
       </div>
-      <div className="mt-6 text-[clamp(1.5rem,2.6vw,2.5rem)] text-white/60">
+      <div className="text-white/60" style={{ marginTop: v(2.5), fontSize: v(4) }}>
         {WEEKDAYS[now.getDay()].replace(/^./, (c) => c.toUpperCase())}, {now.getDate()}-{MONTHS[now.getMonth()]}
       </div>
     </div>
@@ -67,38 +71,44 @@ const BigClock: React.FC = () => {
 const SmallClock: React.FC = () => {
   const now = useNow();
   return (
-    <span className="tabular-nums text-white/80 text-4xl font-light">
+    <span className="tabular-nums text-white/80 font-light" style={{ fontSize: v(4.5) }}>
       {pad(now.getHours())}:{pad(now.getMinutes())}
     </span>
   );
 };
 
-const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl'; fontPx?: number }> = ({ plate, size = 'xl', fontPx }) => {
+// Licence plate drawn in em, so `size` (a CSS font size) scales all of it.
+const Plate: React.FC<{ plate: string; size: string }> = ({ plate, size }) => {
   const clean = cleanPlate(plate);
   const region = clean.substring(0, 2);
   const rest = formatUzbekRest(clean.substring(2));
-  const text = size === 'xl' ? 'text-7xl' : 'text-5xl';
-  const boxClass = `inline-flex items-stretch whitespace-nowrap bg-white text-[#111217] rounded-2xl border-[5px] border-[#111217] ring-2 ring-white/20 font-black ${fontPx ? '' : text}`;
-  const boxStyle = { fontFamily: "'Roboto Mono', ui-monospace, monospace", ...(fontPx ? { fontSize: fontPx } : {}) };
+  const box: React.CSSProperties = {
+    fontFamily: "'Roboto Mono', ui-monospace, monospace",
+    fontSize: size,
+    borderWidth: '0.07em',
+    borderRadius: '0.22em',
+    boxShadow: '0 0 0 0.03em rgba(255,255,255,0.2)',
+  };
+  const boxClass = 'inline-flex items-stretch whitespace-nowrap bg-white text-[#111217] border-[#111217] font-black leading-[1.25]';
   if (!isUzbekPlate(clean)) {
     // Foreign plate: shown as read, without the Uzbek region box and flag
     return (
-      <div className={boxClass} style={boxStyle}>
-        <div className="flex items-center px-6 py-2 tracking-[0.12em]">{clean}</div>
+      <div className={boxClass} style={box}>
+        <div className="flex items-center tracking-[0.12em]" style={{ padding: '0.04em 0.4em' }}>{clean}</div>
       </div>
     );
   }
   return (
-    <div className={boxClass} style={boxStyle}>
-      <div className="flex items-center gap-3 px-5 border-r-[5px] border-[#111217]">{region}</div>
-      <div className="flex items-center gap-4 px-6 py-2 tracking-[0.12em]">
+    <div className={boxClass} style={box}>
+      <div className="flex items-center border-[#111217]" style={{ padding: '0 0.3em', borderRightWidth: '0.07em' }}>{region}</div>
+      <div className="flex items-center tracking-[0.12em]" style={{ padding: '0.04em 0.35em', gap: '0.25em' }}>
         {rest}
-        <span className="flex flex-col items-center justify-center text-base leading-none font-bold">
-          <span className="w-8 h-5 rounded-sm overflow-hidden flex flex-col mb-1">
+        <span className="flex flex-col items-center justify-center leading-none font-bold" style={{ fontSize: '0.22em' }}>
+          <span className="rounded-sm overflow-hidden flex flex-col" style={{ width: '1.6em', height: '1em', marginBottom: '0.2em' }}>
             <span className="flex-1 bg-[#1EB5E9]" />
-            <span className="h-[2px] bg-red-600" />
-            <span className="flex-1 bg-white border-x border-black/10" />
-            <span className="h-[2px] bg-red-600" />
+            <span className="h-[8%] bg-red-600" />
+            <span className="flex-1 bg-white" />
+            <span className="h-[8%] bg-red-600" />
             <span className="flex-1 bg-[#1EB53A]" />
           </span>
           <span className="text-[#1E5BB5]">UZ</span>
@@ -107,6 +117,17 @@ const Plate: React.FC<{ plate: string; size?: 'lg' | 'xl'; fontPx?: number }> = 
     </div>
   );
 };
+
+// UzQR mark, the way Magnit's self-checkout shows it (blue on a light tile).
+const UzQRMark: React.FC<{ size: string }> = ({ size }) => (
+  <span
+    className="inline-flex flex-col items-center justify-center bg-[#EAF0FF] text-[#1F4FD8] font-extrabold leading-none shrink-0"
+    style={{ fontSize: size, width: '1em', height: '1em', borderRadius: '24%' }}
+  >
+    <span style={{ fontSize: '0.4em', letterSpacing: '0.02em' }}>UZ</span>
+    <span style={{ fontSize: '0.27em', letterSpacing: '0.18em', marginTop: '0.06em', marginRight: '-0.18em' }}>QR</span>
+  </span>
+);
 
 // Window size: the gate monitor can be landscape or portrait (mounted
 // vertically in the pillar), and the payment screen is laid out for each.
@@ -442,115 +463,88 @@ export const LaneDisplay: React.FC = () => {
   if (s === 'IDLE') {
     return (
       <Screen offline={offline}>
-        <div className="flex-1 flex flex-col items-center justify-center gap-16">
-          <Logo className="w-[min(46vw,640px)]" />
-          <div className="w-24 h-1.5 rounded-full bg-[#FF4639]" />
+        <div className="flex-1 flex flex-col items-center justify-center" style={{ gap: v(portrait ? 9 : 6) }}>
+          <Logo className="h-auto" style={{ width: portrait ? v(82) : `min(${v(110)}, 62vw)` }} />
+          <div className="rounded-full bg-[#FF4639]" style={{ width: v(12), height: v(0.8) }} />
           <BigClock />
         </div>
       </Screen>
     );
   }
 
+  const discount = !!state?.discount_amount && state.discount_amount > 0;
+
   return (
     <Screen offline={offline}>
-      <header className="flex items-center justify-between px-14 pt-10">
-        <Logo className="h-12" />
+      <header className="flex items-center justify-between" style={{ padding: `${v(4)} ${v(5)} 0` }}>
+        <Logo style={{ height: v(6.5) }} />
         <SmallClock />
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-14 pb-14">
+      <main className="flex-1 flex items-center justify-center min-h-0" style={{ padding: v(5) }}>
         {s === 'WELCOME' && (
-          <div className="text-center space-y-12">
-            {plate && <Plate plate={plate} />}
-            <h1 className="text-8xl font-semibold">Xush kelibsiz!</h1>
-            <p className="text-3xl text-white/60">Kirish vaqti: {formatHM(state?.entry_time)}</p>
+          <div className="text-center flex flex-col items-center" style={{ gap: v(6) }}>
+            {plate && <Plate plate={plate} size={v(9)} />}
+            <h1 className="font-semibold leading-tight" style={{ fontSize: v(10) }}>Xush kelibsiz!</h1>
+            <p className="text-white/60" style={{ fontSize: v(4.5) }}>Kirish vaqti: {formatHM(state?.entry_time)}</p>
           </div>
         )}
 
-        {s === 'PAYMENT_REQUIRED' && state && (portrait ? (
-          // Portrait monitor: plate, time, amount, then the QR under them,
-          // all sized from the screen so nothing runs off the edge.
-          <div className="w-full flex flex-col items-center text-center" style={{ gap: vp.h * 0.03 }}>
-            {plate && <Plate plate={plate} fontPx={Math.round(vp.w * 0.075)} />}
+        {s === 'PAYMENT_REQUIRED' && state && (
+          <div
+            className={`w-full h-full flex items-center ${portrait ? 'flex-col justify-evenly text-center' : 'justify-center'}`}
+            style={{ gap: v(portrait ? 4 : 8) }}
+          >
+            <div className={`flex flex-col ${portrait ? 'items-center' : 'items-start'}`} style={{ gap: v(portrait ? 4 : 5) }}>
+              {plate && <Plate plate={plate} size={v(portrait ? 9 : 8)} />}
 
-            <div className="flex justify-center" style={{ gap: vp.w * 0.1, fontSize: vp.w * 0.035 }}>
-              <Info label="Kirish" value={formatHM(state.entry_time)} />
-              <Info label="Turgan vaqti" value={formatDuration(state.duration_min)} />
-              {!!state.discount_amount && state.discount_amount > 0 && (
-                <Info label="Chegirma" value={`−${formatSum(state.discount_amount)}`} accent={BRAND.green} />
-              )}
-            </div>
-
-            <div>
-              <div className="text-white/50" style={{ fontSize: vp.w * 0.035 }}>To'lov summasi</div>
-              <div className="flex items-baseline justify-center gap-4">
-                <span className="font-semibold leading-none tabular-nums" style={{ fontSize: vp.w * 0.14 }}>
-                  {formatSum(state.amount)}
-                </span>
-                <span className="text-white/60" style={{ fontSize: vp.w * 0.05 }}>so'm</span>
-              </div>
-            </div>
-
-            {state.qr_payload ? (
-              <QRCard state={state} qrSize={Math.round(Math.min(vp.w * 0.58, vp.h * 0.34))} />
-            ) : (
-              <NoQRCard message={state.message} />
-            )}
-          </div>
-        ) : (
-          <div className="w-full max-w-[1500px] grid grid-cols-[1fr_auto] gap-16 items-center">
-            <div className="space-y-12">
-              {plate && <Plate plate={plate} />}
-
-              <div className="flex gap-16 text-3xl">
+              <div className="flex" style={{ gap: v(8), fontSize: v(3.8) }}>
                 <Info label="Kirish" value={formatHM(state.entry_time)} />
                 <Info label="Turgan vaqti" value={formatDuration(state.duration_min)} />
-                {!!state.discount_amount && state.discount_amount > 0 && (
-                  <Info label="Chegirma" value={`−${formatSum(state.discount_amount)}`} accent={BRAND.green} />
-                )}
+                {discount && <Info label="Chegirma" value={`−${formatSum(state.discount_amount)}`} accent={BRAND.green} />}
               </div>
 
               <div>
-                <div className="text-3xl text-white/50 mb-2">To'lov summasi</div>
-                <div className="flex items-baseline gap-5">
-                  <span className="text-[clamp(6rem,11vw,11rem)] font-semibold leading-none tabular-nums">
+                <div className="text-white/50" style={{ fontSize: v(3.8), marginBottom: v(0.5) }}>To'lov summasi</div>
+                <div className={`flex items-baseline whitespace-nowrap ${portrait ? 'justify-center' : ''}`} style={{ gap: v(2) }}>
+                  <span className="font-semibold leading-none tabular-nums tracking-tight whitespace-nowrap" style={{ fontSize: v(portrait ? 17 : 15) }}>
                     {formatSum(state.amount)}
                   </span>
-                  <span className="text-5xl text-white/60">so'm</span>
+                  <span className="text-white/60" style={{ fontSize: v(5.5) }}>so'm</span>
                 </div>
               </div>
             </div>
 
             {state.qr_payload ? (
-              <QRCard state={state} qrSize={Math.round(Math.min(400, vp.h * 0.45, vp.w * 0.3))} />
+              <QRCard state={state} qrSize={portrait ? `min(${v(64)}, 29vh)` : `min(${v(43)}, 28vw)`} />
             ) : (
               <NoQRCard message={state.message} />
             )}
           </div>
-        ))}
+        )}
 
         {(s === 'PAID' || s === 'FREE') && (
-          <div className="text-center flex flex-col items-center gap-12">
-            <div className="w-56 h-56 rounded-full flex items-center justify-center" style={{ background: BRAND.green }}>
-              <Check className="w-32 h-32 text-white" strokeWidth={3} />
+          <div className="text-center flex flex-col items-center" style={{ gap: v(5) }}>
+            <div className="rounded-full flex items-center justify-center" style={{ width: v(24), height: v(24), background: BRAND.green }}>
+              <Check className="text-white" style={{ width: v(14), height: v(14) }} strokeWidth={3} />
             </div>
-            {plate && <Plate plate={plate} size="lg" />}
-            <h1 className="text-7xl font-semibold leading-tight max-w-5xl">
+            {plate && <Plate plate={plate} size={v(7)} />}
+            <h1 className="font-semibold leading-tight" style={{ fontSize: v(7.5), maxWidth: v(130) }}>
               {s === 'PAID' ? "To'lov muvaffaqiyatli amalga oshirildi" : "To'lov talab qilinmaydi"}
             </h1>
-            <p className="text-4xl text-white/60">
+            <p className="text-white/60" style={{ fontSize: v(4.5) }}>
               {s === 'FREE' && state?.description ? state.description : "Yo'lingiz ochiq. Oq yo'l!"}
             </p>
           </div>
         )}
 
         {(s === 'NO_SESSION' || s === 'ERROR') && (
-          <div className="text-center flex flex-col items-center gap-12 max-w-5xl">
-            <div className="w-48 h-48 rounded-full flex items-center justify-center bg-[#FF4639]/15">
-              <AlertTriangle className="w-28 h-28 text-[#FF4639]" />
+          <div className="text-center flex flex-col items-center" style={{ gap: v(5), maxWidth: v(130) }}>
+            <div className="rounded-full flex items-center justify-center bg-[#FF4639]/15" style={{ width: v(20), height: v(20) }}>
+              <AlertTriangle className="text-[#FF4639]" style={{ width: v(11), height: v(11) }} />
             </div>
-            {plate && <Plate plate={plate} size="lg" />}
-            <h1 className="text-6xl font-semibold leading-tight">{state?.message || 'Operatorga murojaat qiling'}</h1>
+            {plate && <Plate plate={plate} size={v(7)} />}
+            <h1 className="font-semibold leading-tight" style={{ fontSize: v(6.5) }}>{state?.message || 'Operatorga murojaat qiling'}</h1>
           </div>
         )}
       </main>
@@ -558,27 +552,48 @@ export const LaneDisplay: React.FC = () => {
   );
 };
 
-const QRCard: React.FC<{ state: LaneDisplayState; qrSize: number }> = ({ state, qrSize }) => {
+// White payment card: UzQR mark + timer, the QR, and big "pay from any bank
+// app" text. qrSize is a CSS length; the rest of the card is in em of it.
+const QRCard: React.FC<{ state: LaneDisplayState; qrSize: string }> = ({ state, qrSize }) => {
   const mock = state.qr_payload!.startsWith('MOCK-') || state.qr_payload!.includes('/demo-pay/');
   return (
     <div
-      className="bg-white text-[#111217] rounded-[2.5rem] flex flex-col items-center shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]"
-      style={{ padding: Math.round(qrSize * 0.09), gap: Math.round(qrSize * 0.05) }}
+      className="bg-white text-[#111217] flex flex-col items-center shrink-0 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]"
+      style={{ fontSize: qrSize, padding: '0.08em', gap: '0.055em', borderRadius: '0.09em', width: 'min-content' }}
     >
-      <div className="flex items-center gap-3 self-stretch justify-between" style={{ fontSize: Math.max(18, qrSize * 0.07) }}>
-        <span className="font-semibold">Uz QR</span>
+      <div className="flex items-center self-stretch justify-between" style={{ gap: '0.04em' }}>
+        <div className="flex items-center" style={{ gap: '0.035em' }}>
+          <UzQRMark size="0.15em" />
+          <div className="leading-tight text-left">
+            <div className="font-bold" style={{ fontSize: '0.075em' }}>Uz QR</div>
+            <div className="text-[#111217]/55 font-medium" style={{ fontSize: '0.04em' }}>Milliy to'lov QR-kodi</div>
+          </div>
+        </div>
         {state.expires_at && (
-          <span className="px-4 py-1.5 rounded-full bg-[#F1F3F7] text-[#111217]/70" style={{ fontSize: '0.7em' }}>
+          <span
+            className="flex items-center rounded-full bg-[#F1F3F7] text-[#111217]/70 font-medium tabular-nums"
+            style={{ fontSize: '0.045em', padding: '0.3em 0.7em', gap: '0.35em' }}
+          >
+            <Timer style={{ width: '1.1em', height: '1.1em' }} />
             <Countdown until={state.expires_at} />
           </span>
         )}
       </div>
-      <QRCodeSVG value={state.qr_payload!} size={qrSize} level="M" marginSize={0} fgColor={BRAND.ink} />
-      <p className="text-center leading-snug font-medium" style={{ maxWidth: qrSize, fontSize: Math.max(16, qrSize * 0.055) }}>
-        Istalgan bank ilovasida ekrandagi QR-kodni skanerlang
-      </p>
+
+      <div style={{ width: '1em', height: '1em' }}>
+        <QRCodeSVG value={state.qr_payload!} size={1024} level="M" marginSize={0} fgColor={BRAND.ink} style={{ width: '100%', height: '100%' }} />
+      </div>
+
+      <div className="self-stretch text-center leading-tight">
+        <div className="font-bold" style={{ fontSize: '0.072em' }}>Istalgan bank ilovasi orqali to'lang</div>
+        <div className="flex items-center justify-center text-[#111217]/60 font-medium" style={{ fontSize: '0.048em', marginTop: '0.35em', gap: '0.3em' }}>
+          <Smartphone style={{ width: '1.1em', height: '1.1em' }} />
+          <span>Ilovani oching va QR-kodni skanerlang</span>
+        </div>
+      </div>
+
       {mock && (
-        <span className="font-semibold text-[#FF4639]" style={{ fontSize: Math.max(14, qrSize * 0.042) }}>
+        <span className="font-semibold text-[#FF4639]" style={{ fontSize: '0.042em' }}>
           Sinov rejimi — haqiqiy to'lov emas
         </span>
       )}
@@ -587,9 +602,12 @@ const QRCard: React.FC<{ state: LaneDisplayState; qrSize: number }> = ({ state, 
 };
 
 const NoQRCard: React.FC<{ message?: string }> = ({ message }) => (
-  <div className="w-[min(480px,85vw)] rounded-[2.5rem] bg-[#1B1D24] border border-[#2A2D38] p-12 flex flex-col items-center text-center gap-6">
-    <AlertTriangle className="w-20 h-20" style={{ color: BRAND.amber }} />
-    <p className="text-3xl font-semibold leading-snug">{message || "To'lovni kassada amalga oshiring"}</p>
+  <div
+    className="rounded-[2.5rem] bg-[#1B1D24] border border-[#2A2D38] flex flex-col items-center text-center"
+    style={{ width: v(60), padding: v(6), gap: v(3) }}
+  >
+    <AlertTriangle style={{ color: BRAND.amber, width: v(10), height: v(10) }} />
+    <p className="font-semibold leading-snug" style={{ fontSize: v(4.5) }}>{message || "To'lovni kassada amalga oshiring"}</p>
   </div>
 );
 
