@@ -143,6 +143,7 @@ export interface PaymentRequest {
   status: 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCELLED' | 'FAILED';
   paid_amount: number;
   last_error: string;
+  last_checked_at?: string;
   expires_at: string;
   created_at: string;
 }

@@ -9,7 +9,7 @@ import { Camera, PaymentRequest } from '../../types';
 
 const STATUS_TEXT: Record<PaymentRequest['status'], string> = {
   PENDING: "To'lov kutilmoqda…",
-  PAID: "To'lov qabul qilindi",
+  PAID: "To'lov muvaffaqiyatli amalga oshirildi",
   EXPIRED: 'QR muddati tugadi',
   CANCELLED: 'Bekor qilindi',
   FAILED: "To'lov summasi mos kelmadi",
@@ -23,6 +23,8 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
   const [error, setError] = useState<string | null>(null);
   const [request, setRequest] = useState<PaymentRequest | null>(null);
   const [mode, setMode] = useState('');
+  const [canVerify, setCanVerify] = useState(true);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     api
@@ -35,14 +37,16 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
       .catch(() => setError("Kameralar ro'yxatini olib bo'lmadi"));
   }, []);
 
-  // Follow the request's status (the server polls Munis; this only reads it).
+  // Follow the request (the server polls Munis; this only reads the result,
+  // including the reason when a check fails).
   useEffect(() => {
     if (!request || request.status !== 'PENDING') return;
     const t = setInterval(async () => {
       try {
         const res = await api.get('/payment-requests?limit=30');
+        setCanVerify(res.data.data?.can_verify !== false);
         const found = ((res.data.data?.items || []) as PaymentRequest[]).find((p) => p.id === request.id);
-        if (found && found.status !== request.status) {
+        if (found) {
           setRequest(found);
           if (found.status === 'PAID') onPaid?.();
         }
@@ -53,6 +57,22 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
     return () => clearInterval(t);
   }, [request, onPaid]);
 
+  // Ask Munis right now; also settles a QR that was paid after it expired.
+  const checkNow = async () => {
+    if (!request) return;
+    setChecking(true);
+    try {
+      const res = await api.post(`/payment-requests/${request.id}/check`);
+      const pr = res.data.data as PaymentRequest;
+      setRequest(pr);
+      if (pr.status === 'PAID') onPaid?.();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Tekshirib bo\'lmadi');
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const issue = async () => {
     setBusy(true);
     setError(null);
@@ -60,6 +80,7 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
       const res = await api.post('/payment-requests/test', { camera_id: cameraId, amount });
       setRequest(res.data.data.payment_request);
       setMode(res.data.data.mode);
+      setCanVerify(res.data.data.can_verify !== false);
     } catch (err: any) {
       setError(err.response?.data?.message || 'QR chiqarib bo\'lmadi');
     } finally {
@@ -145,6 +166,18 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
                   Server UzQR'ni "{mode}" rejimida ishlatyapti: bu haqiqiy to'lov emas.
                 </div>
               )}
+              {request.last_checked_at && (
+                <div className="flex justify-between text-[var(--mg-text-secondary)]">
+                  <span>Oxirgi tekshiruv</span>
+                  <span>{new Date(request.last_checked_at).toLocaleTimeString()}</span>
+                </div>
+              )}
+              {mode === 'live' && !canVerify && (
+                <div className="text-[var(--mg-danger)] text-xs pt-1">
+                  Serverda to'lovni tekshirish sozlanmagan (MUNIS_API_USERNAME / MUNIS_API_PASSWORD). To'lov
+                  bo'lsa ham shlagbaum ochilmaydi.
+                </div>
+              )}
               {request.last_error && <div className="text-[var(--mg-danger)] text-xs pt-1">{request.last_error}</div>}
             </div>
           )}
@@ -154,6 +187,12 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
           <button onClick={onClose} className="mg-btn mg-btn-secondary">
             Yopish
           </button>
+          {request && request.provider === 'MUNIS' && (request.status === 'PENDING' || request.status === 'EXPIRED') && (
+            <button onClick={checkNow} disabled={checking} className="mg-btn mg-btn-secondary">
+              {checking && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Tekshirish</span>
+            </button>
+          )}
           <button
             onClick={issue}
             disabled={busy || !cameraId || amount < 100 || amount > 100000}

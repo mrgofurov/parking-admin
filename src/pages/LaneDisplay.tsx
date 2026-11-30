@@ -535,9 +535,11 @@ export const LaneDisplay: React.FC = () => {
               <Check className="w-32 h-32 text-white" strokeWidth={3} />
             </div>
             {plate && <Plate plate={plate} size="lg" />}
-            <h1 className="text-8xl font-semibold">{s === 'PAID' ? "To'lov qabul qilindi" : "To'lov talab qilinmaydi"}</h1>
+            <h1 className="text-7xl font-semibold leading-tight max-w-5xl">
+              {s === 'PAID' ? "To'lov muvaffaqiyatli amalga oshirildi" : "To'lov talab qilinmaydi"}
+            </h1>
             <p className="text-4xl text-white/60">
-              {s === 'FREE' && state?.description ? state.description : "Oq yo'l!"}
+              {s === 'FREE' && state?.description ? state.description : "Yo'lingiz ochiq. Oq yo'l!"}
             </p>
           </div>
         )}
