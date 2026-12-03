@@ -90,6 +90,16 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               message: `${session.plate_number} (${feeStr})`,
               timestamp: new Date(),
             };
+          } else if (msg.type === 'EXIT_BARRIER_HELD') {
+            // Paid, but another unpaid car stands at the exit: barrier kept closed.
+            const p = msg.payload;
+            notif = {
+              id,
+              type: 'BARRIER',
+              title: "To'landi, shlagbaum ochilmadi",
+              message: `${p.plate_number}: chiqishda ${p.blocked_by} to'lovni kutmoqda`,
+              timestamp: new Date(),
+            };
           } else if (msg.type === 'PAYMENT_SUCCESS') {
             const payment = msg.payload;
             notif = {

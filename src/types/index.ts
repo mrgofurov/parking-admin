@@ -16,6 +16,7 @@ export interface Branch {
   address: string;
   total_spaces: number;
   occupied_spaces: number;
+  operator_phone?: string;
 }
 
 export type DirectionType = 'ENTRY' | 'EXIT';
@@ -129,6 +130,7 @@ export interface LaneDisplayState {
   expires_at?: string;
   message?: string;
   qr_mode?: string;
+  operator_phone?: string;
   updated_at: string;
 }
 

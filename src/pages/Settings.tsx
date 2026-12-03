@@ -16,6 +16,7 @@ import {
   X,
   MapPin,
   Car,
+  Phone,
   Shield,
   Crown,
 } from 'lucide-react';
@@ -31,7 +32,7 @@ export const Settings: React.FC = () => {
   const [showAddBranchModal, setShowAddBranchModal] = useState(false);
   const [showEditBranchModal, setShowEditBranchModal] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
-  const [branchForm, setBranchForm] = useState({ name: '', address: '', total_spaces: 100 });
+  const [branchForm, setBranchForm] = useState({ name: '', address: '', total_spaces: 100, operator_phone: '' });
   const [savingBranch, setSavingBranch] = useState(false);
   const [branchSuccess, setBranchSuccess] = useState('');
 
@@ -83,10 +84,11 @@ export const Settings: React.FC = () => {
         name: branchForm.name,
         address: branchForm.address,
         total_spaces: Number(branchForm.total_spaces),
+        operator_phone: branchForm.operator_phone.trim(),
       });
       setBranchSuccess('Filial muvaffaqiyatli qo\'shildi!');
       setShowAddBranchModal(false);
-      setBranchForm({ name: '', address: '', total_spaces: 100 });
+      setBranchForm({ name: '', address: '', total_spaces: 100, operator_phone: '' });
       await refreshBranches();
       setTimeout(() => setBranchSuccess(''), 3000);
     } catch (err: any) {
@@ -105,6 +107,7 @@ export const Settings: React.FC = () => {
         name: branchForm.name,
         address: branchForm.address,
         total_spaces: Number(branchForm.total_spaces),
+        operator_phone: branchForm.operator_phone.trim(),
       });
       setBranchSuccess('Filial yangilandi!');
       setShowEditBranchModal(false);
@@ -130,7 +133,7 @@ export const Settings: React.FC = () => {
 
   const openEditBranch = (b: Branch) => {
     setEditingBranch(b);
-    setBranchForm({ name: b.name, address: b.address, total_spaces: b.total_spaces });
+    setBranchForm({ name: b.name, address: b.address, total_spaces: b.total_spaces, operator_phone: b.operator_phone || '' });
     setShowEditBranchModal(true);
   };
 
@@ -245,7 +248,7 @@ export const Settings: React.FC = () => {
             </div>
           </div>
           <button
-            onClick={() => { setBranchForm({ name: '', address: '', total_spaces: 100 }); setShowAddBranchModal(true); }}
+            onClick={() => { setBranchForm({ name: '', address: '', total_spaces: 100, operator_phone: '' }); setShowAddBranchModal(true); }}
             className="mg-btn mg-btn-primary text-xs"
           >
             <Plus className="w-3.5 h-3.5 mr-1.5" />
@@ -287,11 +290,17 @@ export const Settings: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
                 <div className="flex items-center gap-1 text-[var(--mg-text-secondary)]">
                   <Car className="w-3 h-3" />
                   <span>{b.total_spaces} joy</span>
                 </div>
+                {b.operator_phone && (
+                  <div className="flex items-center gap-1 text-[var(--mg-text-secondary)] whitespace-nowrap">
+                    <Phone className="w-3 h-3" />
+                    <span>{b.operator_phone}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-1">
                   <span className="text-[var(--mg-text-muted)]">Band:</span>
                   <span className="font-semibold text-[var(--mg-text-primary)]">{b.occupied_spaces}</span>
@@ -428,6 +437,11 @@ export const Settings: React.FC = () => {
                 <label className="mg-form-label">Umumiy To'xtash O'rinlari</label>
                 <input type="number" min="1" value={branchForm.total_spaces} onChange={(e) => setBranchForm({ ...branchForm, total_spaces: Number(e.target.value) })} className="mg-form-input font-bold" />
               </div>
+              <div className="mg-form-group">
+                <label className="mg-form-label">Operator telefoni</label>
+                <input type="tel" maxLength={32} value={branchForm.operator_phone} onChange={(e) => setBranchForm({ ...branchForm, operator_phone: e.target.value })} placeholder="+998 90 123 45 67" className="mg-form-input" />
+                <p className="mt-1 text-[11px] text-[var(--mg-text-secondary)]">Chiqish monitorida "Kirish qayd etilmagan" yozuvi tagida ko'rsatiladi. Bo'sh qoldirilsa ko'rsatilmaydi.</p>
+              </div>
               <div className="pt-3 flex gap-3">
                 <button type="button" onClick={() => setShowAddBranchModal(false)} className="mg-btn mg-btn-secondary flex-1">Bekor Qilish</button>
                 <button type="submit" disabled={savingBranch} className="mg-btn mg-btn-primary flex-1">
@@ -461,6 +475,11 @@ export const Settings: React.FC = () => {
               <div className="mg-form-group">
                 <label className="mg-form-label">Umumiy To'xtash O'rinlari</label>
                 <input type="number" min="1" value={branchForm.total_spaces} onChange={(e) => setBranchForm({ ...branchForm, total_spaces: Number(e.target.value) })} className="mg-form-input font-bold" />
+              </div>
+              <div className="mg-form-group">
+                <label className="mg-form-label">Operator telefoni</label>
+                <input type="tel" maxLength={32} value={branchForm.operator_phone} onChange={(e) => setBranchForm({ ...branchForm, operator_phone: e.target.value })} placeholder="+998 90 123 45 67" className="mg-form-input" />
+                <p className="mt-1 text-[11px] text-[var(--mg-text-secondary)]">Chiqish monitorida "Kirish qayd etilmagan" yozuvi tagida ko'rsatiladi. Bo'sh qoldirilsa ko'rsatilmaydi.</p>
               </div>
               <div className="pt-3 flex gap-3">
                 <button type="button" onClick={() => setShowEditBranchModal(false)} className="mg-btn mg-btn-secondary flex-1">Bekor Qilish</button>

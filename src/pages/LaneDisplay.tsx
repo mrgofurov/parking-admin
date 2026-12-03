@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, AlertTriangle, WifiOff, Lock, LockOpen, Smartphone, Timer } from 'lucide-react';
+import { Check, AlertTriangle, WifiOff, Lock, LockOpen, Phone, Timer } from 'lucide-react';
 import { LaneDisplayState } from '../types';
 import { cleanPlate, formatUzbekRest, isUzbekPlate } from '../utils/plate';
 
@@ -362,6 +362,9 @@ const Countdown: React.FC<{ until?: string }> = ({ until }) => {
 export const LaneDisplay: React.FC = () => {
   const camera = new URLSearchParams(window.location.search).get('camera') || '';
   const [state, setState] = useState<LaneDisplayState | null>(null);
+  // Branch phone for "call the operator". Only GET /display/:camera carries
+  // it (WS LANE_DISPLAY payloads are lane state only), so it is kept apart.
+  const [operatorPhone, setOperatorPhone] = useState('');
   const vp = useViewport();
   const portrait = vp.h > vp.w;
   const [error, setError] = useState<string | null>(null);
@@ -390,6 +393,9 @@ export const LaneDisplay: React.FC = () => {
         const body = await res.json();
         if (!body.success) throw new Error(body.message || 'Xatolik');
         setState(body.data);
+        // branch_name is set only when the branch was found: don't blank the
+        // phone on a failed branch lookup.
+        if (body.data?.branch_name) setOperatorPhone(body.data.operator_phone || '');
         setError(null);
       } catch (e: any) {
         setError(e.message || "Server bilan aloqa yo'q");
@@ -481,7 +487,7 @@ export const LaneDisplay: React.FC = () => {
         <SmallClock />
       </header>
 
-      <main className="flex-1 flex items-center justify-center min-h-0" style={{ padding: v(5) }}>
+      <main className="flex-1 flex items-center justify-center min-h-0" style={{ padding: v(portrait ? 3.5 : 5) }}>
         {s === 'WELCOME' && (
           <div className="text-center flex flex-col items-center" style={{ gap: v(6) }}>
             {plate && <Plate plate={plate} size={v(9)} />}
@@ -492,22 +498,23 @@ export const LaneDisplay: React.FC = () => {
 
         {s === 'PAYMENT_REQUIRED' && state && (
           <div
-            className={`w-full h-full flex items-center ${portrait ? 'flex-col justify-evenly text-center' : 'justify-center'}`}
-            style={{ gap: v(portrait ? 4 : 8) }}
+            className={`w-full h-full flex items-center ${portrait ? 'flex-col text-center' : 'justify-center'}`}
+            style={{ gap: v(portrait ? 3 : 8) }}
           >
-            <div className={`flex flex-col ${portrait ? 'items-center' : 'items-start'}`} style={{ gap: v(portrait ? 4 : 5) }}>
-              {plate && <Plate plate={plate} size={v(portrait ? 9 : 8)} />}
+            {/* Portrait: compact so the QR below gets most of the height. */}
+            <div className={`flex flex-col shrink-0 ${portrait ? 'items-center' : 'items-start'}`} style={{ gap: v(portrait ? 2.5 : 5) }}>
+              {plate && <Plate plate={plate} size={v(portrait ? 7 : 8)} />}
 
-              <div className="flex" style={{ gap: v(8), fontSize: v(3.8) }}>
+              <div className="flex" style={{ gap: v(8), fontSize: v(portrait ? 3.4 : 3.8) }}>
                 <Info label="Kirish" value={formatHM(state.entry_time)} />
                 <Info label="Turgan vaqti" value={formatDuration(state.duration_min)} />
                 {discount && <Info label="Chegirma" value={`−${formatSum(state.discount_amount)}`} accent={BRAND.green} />}
               </div>
 
               <div>
-                <div className="text-white/50" style={{ fontSize: v(3.8), marginBottom: v(0.5) }}>To'lov summasi</div>
+                <div className="text-white/50" style={{ fontSize: v(portrait ? 3.4 : 3.8), marginBottom: v(0.5) }}>To'lov summasi</div>
                 <div className={`flex items-baseline whitespace-nowrap ${portrait ? 'justify-center' : ''}`} style={{ gap: v(2) }}>
-                  <span className="font-semibold leading-none tabular-nums tracking-tight whitespace-nowrap" style={{ fontSize: v(portrait ? 17 : 15) }}>
+                  <span className="font-semibold leading-none tabular-nums tracking-tight whitespace-nowrap" style={{ fontSize: v(portrait ? 13 : 15) }}>
                     {formatSum(state.amount)}
                   </span>
                   <span className="text-white/60" style={{ fontSize: v(5.5) }}>so'm</span>
@@ -516,7 +523,7 @@ export const LaneDisplay: React.FC = () => {
             </div>
 
             {state.qr_payload ? (
-              <QRCard state={state} qrSize={portrait ? `min(${v(64)}, 29vh)` : `min(${v(43)}, 28vw)`} />
+              portrait ? <FitQRCard state={state} /> : <QRCard state={state} qrSize={`min(${v(43)}, 28vw)`} />
             ) : (
               <NoQRCard message={state.message} />
             )}
@@ -545,6 +552,17 @@ export const LaneDisplay: React.FC = () => {
             </div>
             {plate && <Plate plate={plate} size={v(7)} />}
             <h1 className="font-semibold leading-tight" style={{ fontSize: v(6.5) }}>{state?.message || 'Operatorga murojaat qiling'}</h1>
+            {operatorPhone && (
+              <div className="flex flex-col items-center" style={{ gap: v(1.5), marginTop: v(1) }}>
+                <div className="flex items-center text-white/60" style={{ fontSize: v(3.8), gap: v(1.5) }}>
+                  <Phone style={{ width: '1em', height: '1em', color: BRAND.amber }} />
+                  <span>Operator telefoni</span>
+                </div>
+                <div className="font-bold tabular-nums whitespace-nowrap leading-none" style={{ fontSize: v(8.5), color: BRAND.amber }}>
+                  {operatorPhone}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -554,19 +572,20 @@ export const LaneDisplay: React.FC = () => {
 
 // White payment card: UzQR mark + timer, the QR, and big "pay from any bank
 // app" text. qrSize is a CSS length; the rest of the card is in em of it.
-const QRCard: React.FC<{ state: LaneDisplayState; qrSize: string }> = ({ state, qrSize }) => {
+const QRCard = React.forwardRef<HTMLDivElement, { state: LaneDisplayState; qrSize: string }>(({ state, qrSize }, ref) => {
   const mock = state.qr_payload!.startsWith('MOCK-') || state.qr_payload!.includes('/demo-pay/');
   return (
     <div
+      ref={ref}
       className="bg-white text-[#111217] flex flex-col items-center shrink-0 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]"
-      style={{ fontSize: qrSize, padding: '0.08em', gap: '0.055em', borderRadius: '0.09em', width: 'min-content' }}
+      style={{ fontSize: qrSize, padding: '0.065em', gap: '0.045em', borderRadius: '0.075em', width: 'max-content' }}
     >
       <div className="flex items-center self-stretch justify-between" style={{ gap: '0.04em' }}>
         <div className="flex items-center" style={{ gap: '0.035em' }}>
-          <UzQRMark size="0.15em" />
+          <UzQRMark size="0.13em" />
           <div className="leading-tight text-left">
-            <div className="font-bold" style={{ fontSize: '0.075em' }}>Uz QR</div>
-            <div className="text-[#111217]/55 font-medium" style={{ fontSize: '0.04em' }}>Milliy to'lov QR-kodi</div>
+            <div className="font-bold" style={{ fontSize: '0.068em' }}>Uz QR</div>
+            <div className="text-[#111217]/55 font-medium" style={{ fontSize: '0.038em' }}>Milliy to'lov QR-kodi</div>
           </div>
         </div>
         {state.expires_at && (
@@ -584,19 +603,53 @@ const QRCard: React.FC<{ state: LaneDisplayState; qrSize: string }> = ({ state, 
         <QRCodeSVG value={state.qr_payload!} size={1024} level="M" marginSize={0} fgColor={BRAND.ink} style={{ width: '100%', height: '100%' }} />
       </div>
 
-      <div className="self-stretch text-center leading-tight">
-        <div className="font-bold" style={{ fontSize: '0.072em' }}>Istalgan bank ilovasi orqali to'lang</div>
-        <div className="flex items-center justify-center text-[#111217]/60 font-medium" style={{ fontSize: '0.048em', marginTop: '0.35em', gap: '0.3em' }}>
-          <Smartphone style={{ width: '1.1em', height: '1.1em' }} />
-          <span>Ilovani oching va QR-kodni skanerlang</span>
-        </div>
+      <div className="text-center leading-tight font-bold whitespace-nowrap" style={{ fontSize: '0.058em' }}>
+        Istalgan bank ilovasi orqali to'lang
       </div>
 
       {mock && (
-        <span className="font-semibold text-[#FF4639]" style={{ fontSize: '0.042em' }}>
+        <span className="font-semibold text-[#FF4639] whitespace-nowrap" style={{ fontSize: '0.042em' }}>
           Sinov rejimi — haqiqiy to'lov emas
         </span>
       )}
+    </div>
+  );
+});
+
+// Portrait screens: the QR card takes all the height left under the plate and
+// amount. Everything in the card is in em of its font size, so its size grows
+// linearly with it: measure once, scale to the box, re-fit on resize.
+const FitQRCard: React.FC<{ state: LaneDisplayState }> = ({ state }) => {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const sizeRef = useRef(200);
+  const [size, setSize] = useState(200);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const card = cardRef.current;
+    if (!box || !card) return;
+    const fit = () => {
+      const b = box.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      if (!b.width || !b.height || !c.width || !c.height) return;
+      const cur = sizeRef.current;
+      const next = Math.floor(Math.min(b.width / (c.width / cur), b.height / (c.height / cur)) * 0.98);
+      if (next > 0 && Math.abs(next - cur) >= 2) {
+        sizeRef.current = next;
+        setSize(next);
+      }
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    ro.observe(card); // fonts loading, countdown / test label appearing
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div ref={boxRef} className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+      <QRCard ref={cardRef} state={state} qrSize={`${size}px`} />
     </div>
   );
 };
