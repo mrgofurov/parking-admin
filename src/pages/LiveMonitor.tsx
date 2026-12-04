@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
+import { formatTime } from '../utils/time';
 
 interface CaptureCameraInfo {
   id: string;
@@ -470,7 +471,7 @@ export const LiveMonitor: React.FC = () => {
                       Kirgan Avtomobil
                     </div>
                     <div className="text-xs text-[var(--mg-text-secondary)]">
-                      Sessiya: {entrySession.session_code} • {new Date(entrySession.entry_time).toLocaleTimeString()}
+                      Sessiya: {entrySession.session_code} • {formatTime(entrySession.entry_time)}
                     </div>
                   </div>
                 </div>
@@ -788,7 +789,7 @@ export const LiveMonitor: React.FC = () => {
                   </span>
                 </div>
                 <span className="text-[11px] text-[var(--mg-text-muted)] font-mono">
-                  {new Date(log.time).toLocaleTimeString()}
+                  {formatTime(log.time)}
                 </span>
               </div>
             ))
@@ -937,7 +938,7 @@ const BarrierResultLine: React.FC<{ result?: { ok: boolean; text: string; at: Da
         {result.ok ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : <X className="w-3.5 h-3.5 shrink-0" />}
         <span className="truncate">{result.text}</span>
         <span className="ml-auto font-mono text-[var(--mg-text-muted)]">
-          {result.at.toLocaleTimeString('uz-UZ', { hour12: false })}
+          {formatTime(result.at)}
         </span>
       </>
     ) : null}

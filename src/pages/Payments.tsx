@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
+import { formatDateTime, formatTime } from '../utils/time';
 
 export const Payments: React.FC = () => {
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -159,7 +160,7 @@ export const Payments: React.FC = () => {
                       {p.operator_name || 'Avtomatik'}
                     </td>
                     <td className="text-[var(--mg-text-secondary)] font-mono text-[11.5px]">
-                      {new Date(p.paid_at).toLocaleString()}
+                      {formatDateTime(p.paid_at)}
                     </td>
                     <td className="text-right">
                       <button
@@ -241,11 +242,11 @@ export const Payments: React.FC = () => {
                   </div>
                   <div className="flex justify-between">
                     <span>Kirgan:</span>
-                    <span>{new Date(selectedReceipt.entry_time).toLocaleTimeString()}</span>
+                    <span>{formatTime(selectedReceipt.entry_time)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Chiqqan:</span>
-                    <span>{new Date(selectedReceipt.exit_time).toLocaleTimeString()}</span>
+                    <span>{formatTime(selectedReceipt.exit_time)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Davomiylik:</span>

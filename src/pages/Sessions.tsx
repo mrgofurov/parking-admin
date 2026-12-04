@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../api/client';
 import { ParkingSession } from '../types';
+import { useWebSocket } from '../context/WebSocketContext';
 import { PlateBadge } from '../components/common/PlateBadge';
 import {
   Search,
@@ -10,6 +11,7 @@ import {
   ChevronRight,
   X,
 } from 'lucide-react';
+import { formatDateTime } from '../utils/time';
 
 export const Sessions: React.FC = () => {
   const [sessions, setSessions] = useState<ParkingSession[]>([]);
@@ -24,6 +26,19 @@ export const Sessions: React.FC = () => {
   const [manualCloseReason, setManualCloseReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
+  const { lastEvent } = useWebSocket();
+  // The list on screen; a live refresh repeats it, not a half-typed search.
+  const shownUrl = useRef('');
+
+  const loadSessions = async (url: string) => {
+    const res = await api.get(url);
+    // The operator may have moved to another page or filter meanwhile.
+    if (res.data.success && url === shownUrl.current) {
+      setSessions(res.data.data.items || []);
+      setTotal(res.data.data.total || 0);
+    }
+  };
+
   const fetchSessions = async () => {
     setLoading(true);
     try {
@@ -31,11 +46,8 @@ export const Sessions: React.FC = () => {
       if (searchPlate) url += `&plate=${encodeURIComponent(searchPlate)}`;
       if (statusFilter) url += `&status=${encodeURIComponent(statusFilter)}`;
 
-      const res = await api.get(url);
-      if (res.data.success) {
-        setSessions(res.data.data.items || []);
-        setTotal(res.data.data.total || 0);
-      }
+      shownUrl.current = url;
+      await loadSessions(url);
     } catch (err) {
       console.error(err);
     } finally {
@@ -46,6 +58,13 @@ export const Sessions: React.FC = () => {
   useEffect(() => {
     fetchSessions();
   }, [page, statusFilter]);
+
+  // A car came in or left: show it at once, without the loading row.
+  useEffect(() => {
+    if (shownUrl.current && (lastEvent?.type === 'VEHICLE_ENTRY' || lastEvent?.type === 'VEHICLE_EXIT')) {
+      loadSessions(shownUrl.current).catch(console.error);
+    }
+  }, [lastEvent]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,10 +205,10 @@ export const Sessions: React.FC = () => {
                       {s.session_code}
                     </td>
                     <td>
-                      {new Date(s.entry_time).toLocaleString()}
+                      {formatDateTime(s.entry_time)}
                     </td>
                     <td>
-                      {s.exit_time ? new Date(s.exit_time).toLocaleString() : '—'}
+                      {s.exit_time ? formatDateTime(s.exit_time) : '—'}
                     </td>
                     <td className="font-medium text-[var(--mg-text-primary)]">
                       {s.duration_min > 0 ? `${s.duration_min} daq` : '—'}
@@ -279,13 +298,13 @@ export const Sessions: React.FC = () => {
               <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
                 <span className="text-[var(--mg-text-secondary)]">Kirish Vaqti:</span>
                 <span className="font-semibold text-[var(--mg-text-primary)]">
-                  {new Date(selectedSession.entry_time).toLocaleString()}
+                  {formatDateTime(selectedSession.entry_time)}
                 </span>
               </div>
               <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">
                 <span className="text-[var(--mg-text-secondary)]">Chiqish Vaqti:</span>
                 <span className="font-semibold text-[var(--mg-text-primary)]">
-                  {selectedSession.exit_time ? new Date(selectedSession.exit_time).toLocaleString() : 'Hali ichkarida'}
+                  {selectedSession.exit_time ? formatDateTime(selectedSession.exit_time) : 'Hali ichkarida'}
                 </span>
               </div>
               <div className="flex justify-between py-2 border-b border-[var(--mg-border)]">

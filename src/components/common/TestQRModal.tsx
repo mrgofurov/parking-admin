@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { QrCode, X, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import api from '../../api/client';
 import { Camera, PaymentRequest } from '../../types';
+import { formatTime } from '../../utils/time';
 
 // SUPERADMIN tool: put a real UzQR for a small sum on an exit lane's monitor
 // to try the whole chain on production (scan → pay → session closed →
@@ -159,7 +160,7 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
               </div>
               <div className="flex justify-between text-[var(--mg-text-secondary)]">
                 <span>Amal qiladi</span>
-                <span>{new Date(request.expires_at).toLocaleTimeString()} gacha</span>
+                <span>{formatTime(request.expires_at)} gacha</span>
               </div>
               {mode !== 'live' && (
                 <div className="text-[var(--mg-warning)] text-xs pt-1">
@@ -169,7 +170,7 @@ export const TestQRModal: React.FC<{ onClose: () => void; onPaid?: () => void }>
               {request.last_checked_at && (
                 <div className="flex justify-between text-[var(--mg-text-secondary)]">
                   <span>Oxirgi tekshiruv</span>
-                  <span>{new Date(request.last_checked_at).toLocaleTimeString()}</span>
+                  <span>{formatTime(request.last_checked_at)}</span>
                 </div>
               )}
               {mode === 'live' && !canVerify && (

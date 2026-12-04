@@ -3,6 +3,7 @@ import { Header } from './Header';
 import { Sidebar } from './Sidebar';
 import { useWebSocket, TOAST_TTL_MS } from '../../context/WebSocketContext';
 import { CheckCircle2, ArrowRightCircle, DollarSign, X } from 'lucide-react';
+import { formatTime } from '../../utils/time';
 
 interface LayoutProps {
   currentTab: string;
@@ -60,7 +61,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentTab, onSelectTab, childre
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-xs font-bold text-[var(--mg-text-primary)]">{n.title}</span>
                       <span className="text-[11px] font-mono text-[var(--mg-text-muted)] tabular-nums">
-                        {new Date(n.timestamp).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
+                        {formatTime(n.timestamp)}
                       </span>
                     </div>
                     <div className="text-xs text-[var(--mg-text-secondary)] mt-0.5">{n.message}</div>

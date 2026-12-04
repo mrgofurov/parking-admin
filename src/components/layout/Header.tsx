@@ -4,6 +4,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useWebSocket } from '../../context/WebSocketContext';
 import { useBranch } from '../../context/BranchContext';
 import { Sun, Moon, LogOut, Bell, ChevronRight, X, Building2, ChevronDown, Check } from 'lucide-react';
+import { formatHM } from '../../utils/time';
 
 interface HeaderProps {
   currentTab?: string;
@@ -185,7 +186,7 @@ export const Header: React.FC<HeaderProps> = ({ tabLabel }) => {
                       <div className="flex justify-between items-center text-xs font-medium text-[var(--mg-text-primary)]">
                         <span>{n.title}</span>
                         <span className="text-[10px] text-[var(--mg-text-muted)]">
-                          {new Date(n.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatHM(n.timestamp)}
                         </span>
                       </div>
                       <p className="text-xs text-[var(--mg-text-secondary)] mt-1">{n.message}</p>

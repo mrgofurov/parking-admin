@@ -23,6 +23,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
+import { formatHM } from '../utils/time';
 
 export const Dashboard: React.FC<{ onNavigateToLive: () => void }> = ({ onNavigateToLive }) => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -361,7 +362,7 @@ export const Dashboard: React.FC<{ onNavigateToLive: () => void }> = ({ onNaviga
                     <div className="text-[10.5px] text-[var(--mg-text-muted)] flex items-center gap-1 mt-1">
                       <Clock className="w-3 h-3" />
                       <span>
-                        {new Date(item.entry_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatHM(item.entry_time)}
                       </span>
                       {item.duration_min > 0 && <span>• {item.duration_min} daq</span>}
                     </div>
