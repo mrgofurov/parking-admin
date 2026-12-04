@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { Barrier, ParkingSession } from '../types';
+import { Barrier, Camera as LaneCamera, ParkingSession } from '../types';
 import { PlateBadge } from '../components/common/PlateBadge';
 import { useWebSocket } from '../context/WebSocketContext';
 import {
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { LiveCamera } from '../components/common/LiveCamera';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
 import { formatTime } from '../utils/time';
 
@@ -37,7 +38,12 @@ interface VideoFileItem {
   size_mb: number;
 }
 
+// Local development plays test videos from a capture-service on this machine.
+// In production the cameras are at the branch and come through the backend.
+const LOCAL_CAPTURE = import.meta.env.DEV;
+
 export const LiveMonitor: React.FC = () => {
+  const [cameras, setCameras] = useState<LaneCamera[] | null>(null);
   const [barriers, setBarriers] = useState<Barrier[]>([]);
   const [captureCameras, setCaptureCameras] = useState<CaptureCameraInfo[]>([]);
   const [availableVideos, setAvailableVideos] = useState<VideoFileItem[]>([]);
@@ -75,7 +81,17 @@ export const LiveMonitor: React.FC = () => {
     }
   };
 
+  const fetchCameras = async () => {
+    try {
+      const res = await api.get('/cameras');
+      if (res.data.success) setCameras(res.data.data || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const fetchCaptureCameras = async () => {
+    if (!LOCAL_CAPTURE) return;
     try {
       const res = await fetch('/capture-api/cameras');
       const data = await res.json();
@@ -88,6 +104,7 @@ export const LiveMonitor: React.FC = () => {
   };
 
   const fetchAvailableVideos = async () => {
+    if (!LOCAL_CAPTURE) return;
     try {
       const res = await fetch('/capture-api/videos');
       const data = await res.json();
@@ -101,11 +118,19 @@ export const LiveMonitor: React.FC = () => {
 
   useEffect(() => {
     fetchBarriers();
+    fetchCameras();
     fetchCaptureCameras();
     fetchAvailableVideos();
     const interval = setInterval(fetchCaptureCameras, 2500);
     return () => clearInterval(interval);
   }, []);
+
+  // The backend may be restarting when the page opens.
+  useEffect(() => {
+    if (cameras) return;
+    const retry = setInterval(fetchCameras, 5000);
+    return () => clearInterval(retry);
+  }, [cameras]);
 
   // Listen to WebSocket events from Go backend
   useEffect(() => {
@@ -282,6 +307,9 @@ export const LiveMonitor: React.FC = () => {
     }
   };
 
+  const liveCameraId = (direction: 'ENTRY' | 'EXIT') =>
+    cameras ? (cameras.find((c) => c.direction === direction && c.source === 'CAPTURE_SERVICE')?.id ?? null) : undefined;
+
   const entryBarrier = barriers.find((b) => b.direction === 'ENTRY') || {
     id: 'entry-barrier',
     name: 'Kirish Shlagbaumi',
@@ -355,6 +383,7 @@ export const LiveMonitor: React.FC = () => {
             onClick={() => {
               setStreamVersion(Date.now());
               fetchBarriers();
+              fetchCameras();
               fetchCaptureCameras();
               fetchAvailableVideos();
             }}
@@ -381,7 +410,7 @@ export const LiveMonitor: React.FC = () => {
                   Kirish Yo'lagi (Lane 1 - Entry)
                 </h3>
                 <p className="text-[11px] text-[var(--mg-text-secondary)] font-medium">
-                  {entryCaptureCam.name} • {entryCaptureCam.fps} FPS
+                  {entryCaptureCam.name}{LOCAL_CAPTURE && ` • ${entryCaptureCam.fps} FPS`}
                 </p>
               </div>
             </div>
@@ -415,41 +444,49 @@ export const LiveMonitor: React.FC = () => {
 
           <div className="p-5 space-y-4 flex-1 flex flex-col">
             {/* Real Video Selector from test-videos/ */}
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
-                <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
-                <span>Test Videosi:</span>
+            {LOCAL_CAPTURE && (
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
+                  <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
+                  <span>Test Videosi:</span>
+                </div>
+                <select
+                  value={entryCaptureCam.current_video || ''}
+                  onChange={(e) => handleSwitchVideo('cam-entry', e.target.value)}
+                  disabled={switchingVideo['cam-entry']}
+                  className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
+                >
+                  {availableVideos.map((v) => (
+                    <option key={v.filename} value={v.filename}>
+                      {v.filename} ({v.size_mb} MB)
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                value={entryCaptureCam.current_video || ''}
-                onChange={(e) => handleSwitchVideo('cam-entry', e.target.value)}
-                disabled={switchingVideo['cam-entry']}
-                className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
-              >
-                {availableVideos.map((v) => (
-                  <option key={v.filename} value={v.filename}>
-                    {v.filename} ({v.size_mb} MB)
-                  </option>
-                ))}
-              </select>
-            </div>
+            )}
 
             {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
             <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden aspect-video group shadow-inner">
-              <img
-                src={`/capture-api/cameras/cam-entry/stream?v=${streamVersion}`}
-                alt="Kirish Yo'lagi Jonli Video Kamera"
-                className="absolute inset-0 w-full h-full object-contain bg-black"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-entry/snapshot?v=${Date.now()}`;
-                }}
-              />
+              {LOCAL_CAPTURE ? (
+                <img
+                  src={`/capture-api/cameras/cam-entry/stream?v=${streamVersion}`}
+                  alt="Kirish Yo'lagi Jonli Video Kamera"
+                  className="absolute inset-0 w-full h-full object-contain bg-black"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-entry/snapshot?v=${Date.now()}`;
+                  }}
+                />
+              ) : (
+                <LiveCamera cameraId={liveCameraId('ENTRY')} alt="Kirish Yo'lagi Jonli Video Kamera" />
+              )}
 
               {/* Edge Telemetry Badge Overlay */}
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                <span>EDGE AI CV • {entryCaptureCam.state}</span>
-              </div>
+              {LOCAL_CAPTURE && (
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                  <span>EDGE AI CV • {entryCaptureCam.state}</span>
+                </div>
+              )}
 
               {entryCaptureCam.last_recognition && (
                 <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 bg-black/85 backdrop-blur-md px-3 py-1 rounded-lg border border-emerald-500/40">
@@ -558,7 +595,7 @@ export const LiveMonitor: React.FC = () => {
                   Chiqish Yo'lagi (Lane 2 - Exit)
                 </h3>
                 <p className="text-[11px] text-[var(--mg-text-secondary)] font-medium">
-                  {exitCaptureCam.name} • {exitCaptureCam.fps} FPS
+                  {exitCaptureCam.name}{LOCAL_CAPTURE && ` • ${exitCaptureCam.fps} FPS`}
                 </p>
               </div>
             </div>
@@ -592,41 +629,49 @@ export const LiveMonitor: React.FC = () => {
 
           <div className="p-5 space-y-4 flex-1 flex flex-col">
             {/* Real Video Selector from test-videos/ */}
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
-                <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
-                <span>Test Videosi:</span>
+            {LOCAL_CAPTURE && (
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[var(--mg-surface-2)] border border-[var(--mg-border)]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--mg-text-secondary)] shrink-0">
+                  <Film className="w-4 h-4 text-[var(--mg-text-primary)]" />
+                  <span>Test Videosi:</span>
+                </div>
+                <select
+                  value={exitCaptureCam.current_video || ''}
+                  onChange={(e) => handleSwitchVideo('cam-exit', e.target.value)}
+                  disabled={switchingVideo['cam-exit']}
+                  className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
+                >
+                  {availableVideos.map((v) => (
+                    <option key={v.filename} value={v.filename}>
+                      {v.filename} ({v.size_mb} MB)
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                value={exitCaptureCam.current_video || ''}
-                onChange={(e) => handleSwitchVideo('cam-exit', e.target.value)}
-                disabled={switchingVideo['cam-exit']}
-                className="mg-form-input !h-8 !text-xs font-medium bg-[var(--mg-surface)] flex-1 text-ellipsis overflow-hidden"
-              >
-                {availableVideos.map((v) => (
-                  <option key={v.filename} value={v.filename}>
-                    {v.filename} ({v.size_mb} MB)
-                  </option>
-                ))}
-              </select>
-            </div>
+            )}
 
             {/* Real Live Video Feed from parking-capture-service (With Live Bounding Boxes & HUD) */}
             <div className="rounded-2xl bg-black border border-[var(--mg-border)] relative overflow-hidden aspect-video group shadow-inner">
-              <img
-                src={`/capture-api/cameras/cam-exit/stream?v=${streamVersion}`}
-                alt="Chiqish Yo'lagi Jonli Video Kamera"
-                className="absolute inset-0 w-full h-full object-contain bg-black"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-exit/snapshot?v=${Date.now()}`;
-                }}
-              />
+              {LOCAL_CAPTURE ? (
+                <img
+                  src={`/capture-api/cameras/cam-exit/stream?v=${streamVersion}`}
+                  alt="Chiqish Yo'lagi Jonli Video Kamera"
+                  className="absolute inset-0 w-full h-full object-contain bg-black"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = `/capture-api/cameras/cam-exit/snapshot?v=${Date.now()}`;
+                  }}
+                />
+              ) : (
+                <LiveCamera cameraId={liveCameraId('EXIT')} alt="Chiqish Yo'lagi Jonli Video Kamera" />
+              )}
 
               {/* Edge Telemetry Badge Overlay */}
-              <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
-                <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
-                <span>EDGE AI CV • {exitCaptureCam.state}</span>
-              </div>
+              {LOCAL_CAPTURE && (
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 text-[10px] font-bold text-slate-200 bg-black/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
+                  <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+                  <span>EDGE AI CV • {exitCaptureCam.state}</span>
+                </div>
+              )}
 
               {exitCaptureCam.last_recognition && (
                 <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-[11px] font-bold text-blue-300 bg-black/85 backdrop-blur-md px-3 py-1 rounded-lg border border-blue-500/40">
