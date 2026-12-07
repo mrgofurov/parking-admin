@@ -15,6 +15,7 @@ import {
   Settings,
   Film,
   X,
+  MonitorX,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { LiveCamera } from '../components/common/LiveCamera';
@@ -66,7 +67,7 @@ export const LiveMonitor: React.FC = () => {
   const [exitQR, setExitQR] = useState<{ id: string; amount: number; provider: string; qr: string } | null>(null);
   const [mockPaying, setMockPaying] = useState(false);
   // operator barrier commands: in-flight state + last result per barrier
-  const [barrierBusy, setBarrierBusy] = useState<{ [id: string]: 'open' | 'close' | undefined }>({});
+  const [barrierBusy, setBarrierBusy] = useState<{ [id: string]: 'open' | 'close' | 'clear' | undefined }>({});
   const [barrierResult, setBarrierResult] = useState<{ [id: string]: { ok: boolean; text: string; at: Date } }>({});
 
   const { lastEvent } = useWebSocket();
@@ -275,6 +276,42 @@ export const LiveMonitor: React.FC = () => {
       logBarrier(`${barrier.name}: ${text}`, false);
     } finally {
       setBarrierBusy((p) => ({ ...p, [barrier.id]: undefined }));
+    }
+  };
+
+  // The car on the exit monitor left but the camera did not notice: send the
+  // monitor home without opening the barrier (the next queued car gets its turn).
+  const clearExitScreen = async () => {
+    // The lane the monitor and capture-service work on (same choice as the live view).
+    const exitCam =
+      cameras?.find((c) => c.direction === 'EXIT' && c.source === 'CAPTURE_SERVICE') ??
+      cameras?.find((c) => c.direction === 'EXIT');
+    if (!exitCam) {
+      setBarrierResult((p) => ({ ...p, [exitBarrier.id]: { ok: false, text: 'Chiqish kamerasi topilmadi', at: new Date() } }));
+      return;
+    }
+    if (
+      !window.confirm(
+        "Monitordagi mashina haqiqatan ketganmi?\n\nEkran bosh sahifaga qaytadi. Orqada navbatda turgan mashina bo'lsa, endi uning navbati: u to'lagan yoki bepul bo'lsa, shlagbaum unga ochiladi.",
+      )
+    ) {
+      return;
+    }
+    const code = exitCam.code;
+    setBarrierBusy((p) => ({ ...p, [exitBarrier.id]: 'clear' }));
+    try {
+      const res = await api.post(`/display/${encodeURIComponent(code)}/clear`);
+      const text = res.data.message || 'Monitor bosh sahifaga qaytdi';
+      setBarrierResult((p) => ({ ...p, [exitBarrier.id]: { ok: true, text, at: new Date() } }));
+      if (res.data.data?.cleared) {
+        setExitQR(null);
+        logBarrier(`Chiqish monitori: operator ekranni tozaladi`, true);
+      }
+    } catch (err: any) {
+      const text = err.response?.data?.message || "Server bilan aloqa yo'q";
+      setBarrierResult((p) => ({ ...p, [exitBarrier.id]: { ok: false, text, at: new Date() } }));
+    } finally {
+      setBarrierBusy((p) => ({ ...p, [exitBarrier.id]: undefined }));
     }
   };
 
@@ -736,6 +773,15 @@ export const LiveMonitor: React.FC = () => {
                   To'lovsiz majburiy ochish
                 </button>
               )}
+              <button
+                onClick={clearExitScreen}
+                disabled={!!barrierBusy[exitBarrier.id] || !cameras}
+                title="Mashina ketgan, lekin monitorda hali turibdi: ekranni bosh sahifaga qaytaradi (bu mashina uchun shlagbaum ochilmaydi)"
+                className="mg-btn mg-btn-ghost !h-9 w-full !text-xs text-[var(--mg-text-secondary)]"
+              >
+                <MonitorX className="w-4 h-4" />
+                <span>{barrierBusy[exitBarrier.id] === 'clear' ? 'Tozalanmoqda…' : 'Monitor ekranini tozalash'}</span>
+              </button>
               <BarrierResultLine result={barrierResult[exitBarrier.id]} />
             </div>
           </div>
