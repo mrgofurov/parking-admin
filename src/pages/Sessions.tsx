@@ -1,24 +1,44 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../api/client';
-import { ParkingSession } from '../types';
+import { ParkingSession, SessionStatus } from '../types';
 import { useWebSocket } from '../context/WebSocketContext';
 import { PlateBadge } from '../components/common/PlateBadge';
+import { Pagination } from '../components/common/Pagination';
+import { DateRangeInput } from '../components/common/DateRangeInput';
 import {
   Search,
   Eye,
   RefreshCw,
-  ChevronLeft,
-  ChevronRight,
   X,
 } from 'lucide-react';
 import { formatDateTime } from '../utils/time';
+
+const STATUS_TABS: { id: '' | SessionStatus; label: string }[] = [
+  { id: '', label: 'Barchasi' },
+  { id: 'ACTIVE', label: 'Ichkarida' },
+  { id: 'PAID', label: "To'langan" },
+  { id: 'COMPLETED', label: 'Tugatilgan' },
+  { id: 'CANCELLED', label: 'Bekor qilingan' },
+];
+
+const STATUS_BADGE: Record<SessionStatus, { cls: string; label: string }> = {
+  ACTIVE: { cls: 'mg-badge-warning', label: 'Faol (Ichkarida)' },
+  PAID: { cls: 'mg-badge-info', label: "To'langan" },
+  COMPLETED: { cls: 'mg-badge-success', label: 'Tugatilgan' },
+  CANCELLED: { cls: 'mg-badge-gray', label: 'Bekor qilingan' },
+};
 
 export const Sessions: React.FC = () => {
   const [sessions, setSessions] = useState<ParkingSession[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(15);
   const [searchPlate, setSearchPlate] = useState('');
+  // The plate actually queried: follows the input after a short pause.
+  const [plate, setPlate] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(true);
 
   // Selected session modal
@@ -42,14 +62,20 @@ export const Sessions: React.FC = () => {
   const fetchSessions = async () => {
     setLoading(true);
     try {
-      let url = `/sessions?page=${page}&limit=15`;
-      if (searchPlate) url += `&plate=${encodeURIComponent(searchPlate)}`;
-      if (statusFilter) url += `&status=${encodeURIComponent(statusFilter)}`;
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (plate) params.set('plate', plate);
+      if (statusFilter) params.set('status', statusFilter);
+      if (dateFrom) params.set('from', dateFrom);
+      if (dateTo) params.set('to', dateTo);
+      const url = `/sessions?${params.toString()}`;
 
       shownUrl.current = url;
       await loadSessions(url);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      if (err.response?.status === 400) {
+        alert(err.response?.data?.message || "Filtr noto'g'ri");
+      }
     } finally {
       setLoading(false);
     }
@@ -57,7 +83,33 @@ export const Sessions: React.FC = () => {
 
   useEffect(() => {
     fetchSessions();
-  }, [page, statusFilter]);
+  }, [page, limit, plate, statusFilter, dateFrom, dateTo]);
+
+  // Search as the operator types, once they pause.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = searchPlate.trim();
+      if (next !== plate) {
+        setPlate(next);
+        setPage(1);
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [searchPlate, plate]);
+
+  const setDates = (from: string, to: string) => {
+    setDateFrom(from);
+    setDateTo(to);
+    setPage(1);
+  };
+
+  const hasFilters = !!(plate || statusFilter || dateFrom || dateTo);
+  const resetFilters = () => {
+    setSearchPlate('');
+    setPlate('');
+    setStatusFilter('');
+    setDates('', '');
+  };
 
   // A car came in or left: show it at once, without the loading row.
   useEffect(() => {
@@ -68,8 +120,13 @@ export const Sessions: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setPage(1);
-    fetchSessions();
+    const next = searchPlate.trim();
+    if (next !== plate || page !== 1) {
+      setPlate(next);
+      setPage(1);
+    } else {
+      fetchSessions();
+    }
   };
 
   const handleManualClose = async () => {
@@ -130,8 +187,9 @@ export const Sessions: React.FC = () => {
       <div className="mg-table-card">
         {/* Table Toolbar */}
         <div className="mg-table-toolbar">
-          <form onSubmit={handleSearch} className="flex-1 min-w-[260px] max-w-md">
-            <div className="mg-table-search">
+          <div className="flex items-center gap-2.5 flex-wrap flex-1">
+          <form onSubmit={handleSearch} className="flex-1 min-w-[220px] max-w-xs">
+            <div className="mg-table-search !h-10">
               <Search className="w-4 h-4 text-[var(--mg-text-muted)]" />
               <input
                 type="text"
@@ -142,13 +200,13 @@ export const Sessions: React.FC = () => {
             </div>
           </form>
 
+          <DateRangeInput from={dateFrom} to={dateTo} onChange={setDates} placeholderLabel="Kirish sanasi" />
+
+          </div>
+
           {/* Status Tabs */}
-          <div className="flex items-center gap-1.5">
-            {[
-              { id: '', label: 'Barchasi' },
-              { id: 'ACTIVE', label: 'Ichkarida' },
-              { id: 'COMPLETED', label: 'Tugatilgan' },
-            ].map((item) => (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {STATUS_TABS.map((item) => (
               <button
                 key={item.id}
                 onClick={() => {
@@ -164,6 +222,16 @@ export const Sessions: React.FC = () => {
                 {item.label}
               </button>
             ))}
+            {hasFilters && (
+              <button
+                onClick={resetFilters}
+                className="mg-btn mg-btn-ghost !h-8 !px-2.5 !text-xs text-[var(--mg-text-secondary)]"
+                title="Barcha filtrlarni tozalash"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Tozalash</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -198,23 +266,25 @@ export const Sessions: React.FC = () => {
               ) : (
                 sessions.map((s) => (
                   <tr key={s.id}>
-                    <td>
+                    <td className="whitespace-nowrap">
                       <PlateBadge plate={s.plate_number} size="sm" />
                     </td>
                     <td className="font-mono text-[11px] text-[var(--mg-text-secondary)]">
                       {s.session_code}
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       {formatDateTime(s.entry_time)}
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       {s.exit_time ? formatDateTime(s.exit_time) : '—'}
                     </td>
                     <td className="font-medium text-[var(--mg-text-primary)]">
                       {s.duration_min > 0 ? `${s.duration_min} daq` : '—'}
                     </td>
-                    <td>
-                      {s.final_fee > 0 ? (
+                    <td className="whitespace-nowrap">
+                      {s.status === 'CANCELLED' ? (
+                        <span className="text-[var(--mg-text-muted)]">—</span>
+                      ) : s.final_fee > 0 ? (
                         <span className="font-bold text-[var(--mg-text-primary)]">
                           {s.final_fee.toLocaleString()} so'm
                         </span>
@@ -223,14 +293,8 @@ export const Sessions: React.FC = () => {
                       )}
                     </td>
                     <td>
-                      <span
-                        className={`mg-badge ${
-                          s.status === 'ACTIVE'
-                            ? 'mg-badge-warning'
-                            : 'mg-badge-success'
-                        }`}
-                      >
-                        {s.status === 'ACTIVE' ? 'Faol (Ichkarida)' : 'Tugatilgan'}
+                      <span className={`mg-badge ${STATUS_BADGE[s.status]?.cls ?? 'mg-badge-gray'}`}>
+                        {STATUS_BADGE[s.status]?.label ?? s.status}
                       </span>
                     </td>
                     <td className="text-right">
@@ -249,27 +313,16 @@ export const Sessions: React.FC = () => {
           </table>
         </div>
 
-        {/* Pagination Bar */}
-        <div className="p-3.5 border-t border-[var(--mg-border)] flex items-center justify-between text-xs text-[var(--mg-text-secondary)] bg-[var(--mg-surface)]">
-          <span>Jami: {total} ta yozuv</span>
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="mg-btn mg-btn-secondary !h-8 !w-8 !p-0 disabled:opacity-40"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-2 font-medium">Sahifa {page}</span>
-            <button
-              onClick={() => setPage((p) => p + 1)}
-              disabled={page * 15 >= total}
-              className="mg-btn mg-btn-secondary !h-8 !w-8 !p-0 disabled:opacity-40"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <Pagination
+          page={page}
+          limit={limit}
+          total={total}
+          onPageChange={setPage}
+          onLimitChange={(n) => {
+            setLimit(n);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* SESSION DETAILS MODAL */}
