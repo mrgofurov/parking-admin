@@ -20,6 +20,7 @@ import confetti from 'canvas-confetti';
 import { LiveCamera } from '../components/common/LiveCamera';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
 import { formatTime } from '../utils/time';
+import { BarrierArm } from '../components/common/BarrierArm';
 
 interface CaptureCameraInfo {
   id: string;
@@ -529,31 +530,7 @@ export const LiveMonitor: React.FC = () => {
                 </span>
               </div>
 
-              <div className="h-14 relative flex items-center px-4 bg-slate-900 rounded-xl overflow-hidden">
-                <div className="w-5 h-10 bg-amber-500 rounded-sm shadow-md flex items-center justify-center z-10">
-                  <div
-                    className={`w-2.5 h-2.5 rounded-full ${
-                      entryBarrier.status === 'OPEN'
-                        ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80'
-                        : 'bg-rose-500'
-                    }`}
-                  ></div>
-                </div>
-
-                <div
-                  className={`h-2.5 bg-repeating-linear-gradient flex-1 origin-left transition-all duration-700 rounded-r-md ${
-                    entryBarrier.status === 'OPEN'
-                      ? '-rotate-45 translate-y-[-10px] bg-emerald-500'
-                      : 'rotate-0 bg-red-600'
-                  }`}
-                  style={{
-                    backgroundImage:
-                      entryBarrier.status === 'OPEN'
-                        ? 'none'
-                        : 'repeating-linear-gradient(45deg, #ef4444, #ef4444 15px, #ffffff 15px, #ffffff 30px)',
-                  }}
-                ></div>
-              </div>
+              <BarrierArm open={entryBarrier.status === 'OPEN'} />
             </div>
 
             {/* Operator Actions */}
@@ -716,30 +693,7 @@ export const LiveMonitor: React.FC = () => {
                 </span>
               </div>
 
-              <div className="h-14 relative flex items-center px-4 bg-slate-900 rounded-xl overflow-hidden">
-                <div className="w-5 h-10 bg-amber-500 rounded-sm shadow-md flex items-center justify-center z-10">
-                  <div
-                    className={`w-2.5 h-2.5 rounded-full ${
-                      exitBarrier.status === 'OPEN'
-                        ? 'bg-emerald-400 shadow-lg shadow-emerald-400/80'
-                        : 'bg-rose-500'
-                    }`}
-                  ></div>
-                </div>
-                <div
-                  className={`h-2.5 bg-repeating-linear-gradient flex-1 origin-left transition-all duration-700 rounded-r-md ${
-                    exitBarrier.status === 'OPEN'
-                      ? '-rotate-45 translate-y-[-10px] bg-emerald-500'
-                      : 'rotate-0 bg-red-600'
-                  }`}
-                  style={{
-                    backgroundImage:
-                      exitBarrier.status === 'OPEN'
-                        ? 'none'
-                        : 'repeating-linear-gradient(45deg, #ef4444, #ef4444 15px, #ffffff 15px, #ffffff 30px)',
-                  }}
-                ></div>
-              </div>
+              <BarrierArm open={exitBarrier.status === 'OPEN'} />
             </div>
 
             {/* Operator Actions */}
