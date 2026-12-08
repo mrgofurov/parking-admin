@@ -197,6 +197,9 @@ export interface ParkingSession {
   final_fee: number;
   status: SessionStatus;
   notes?: string;
+  // Set when the backend cancelled the session automatically (still ACTIVE
+  // after STALE_SESSION_HOURS); cleared if the car is later read at an exit.
+  auto_cancelled_at?: string;
   created_at: string;
 }
 
