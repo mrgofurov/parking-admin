@@ -13,6 +13,12 @@ import {
 } from 'lucide-react';
 import { formatDateTime } from '../utils/time';
 
+// YYYY-MM-DD of the local day (the backend reads ?from/?to as server-local days).
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const STATUS_TABS: { id: '' | SessionStatus; label: string }[] = [
   { id: '', label: 'Barchasi' },
   { id: 'ACTIVE', label: 'Ichkarida' },
@@ -37,8 +43,10 @@ export const Sessions: React.FC = () => {
   // The plate actually queried: follows the input after a short pause.
   const [plate, setPlate] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  // Today by default: the operator mostly looks at today's cars. The date
+  // picker's "Tozalash" shows every day.
+  const [dateFrom, setDateFrom] = useState(todayISO);
+  const [dateTo, setDateTo] = useState(todayISO);
   const [loading, setLoading] = useState(true);
 
   // Selected session modal
@@ -103,12 +111,13 @@ export const Sessions: React.FC = () => {
     setPage(1);
   };
 
-  const hasFilters = !!(plate || statusFilter || dateFrom || dateTo);
+  const today = todayISO();
+  const hasFilters = !!(plate || statusFilter || dateFrom !== today || dateTo !== today);
   const resetFilters = () => {
     setSearchPlate('');
     setPlate('');
     setStatusFilter('');
-    setDates('', '');
+    setDates(today, today);
   };
 
   // A car came in or left: show it at once, without the loading row.
