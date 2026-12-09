@@ -40,6 +40,11 @@ export interface Camera {
   username?: string;
   has_password?: boolean;
   min_confidence: number;
+  // Drawn on a live frame (LaneGeometryModal): [x, y] fractions of the frame.
+  // lane_zone: plates are sent only from cars standing in it; confirm_line
+  // (entry): a car that drives back instead of crossing it is "did not enter".
+  lane_zone?: [number, number][] | null;
+  confirm_line?: [number, number][] | null;
   status: CameraStatus;
   last_heartbeat: string;
   health?: DeviceHealth;

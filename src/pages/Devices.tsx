@@ -19,8 +19,10 @@ import {
   Server,
   KeyRound,
   Download,
+  Spline,
 } from 'lucide-react';
 import { CameraConfigModal } from '../components/common/CameraConfigModal';
+import { LaneGeometryModal } from '../components/common/LaneGeometryModal';
 
 const CONTROL_TYPES: { value: BarrierControlType; label: string; hint: string }[] = [
   {
@@ -70,6 +72,7 @@ export const Devices: React.FC = () => {
   // camera modal
   const [showCamModal, setShowCamModal] = useState(false);
   const [editingCam, setEditingCam] = useState<Camera | null>(null);
+  const [geometryCam, setGeometryCam] = useState<Camera | null>(null);
   const [camForm, setCamForm] = useState({
     name: '',
     direction: 'ENTRY' as 'ENTRY' | 'EXIT',
@@ -567,6 +570,20 @@ export const Devices: React.FC = () => {
                     >
                       <Settings className="w-3.5 h-3.5" />
                       <span>RTSP / video</span>
+                    </button>
+                  )}
+                  {cam.source === 'CAPTURE_SERVICE' && (
+                    <button
+                      onClick={() => setGeometryCam(cam)}
+                      className="mg-btn mg-btn-secondary !h-8 !px-3 !text-xs"
+                      title="Nomer o'qiladigan zona va kirishni tasdiqlash chizig'i"
+                    >
+                      <Spline className="w-3.5 h-3.5" />
+                      <span>
+                        Zona
+                        {(cam.lane_zone?.length || 0) >= 3 ? ' ✓' : ''}
+                        {cam.direction === 'ENTRY' && (cam.confirm_line?.length || 0) === 2 ? ' + chiziq' : ''}
+                      </span>
                     </button>
                   )}
                   <div className="ml-auto flex items-center gap-1.5">
@@ -1231,6 +1248,10 @@ export const Devices: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {geometryCam && (
+        <LaneGeometryModal camera={geometryCam} onClose={() => setGeometryCam(null)} onSaved={() => fetchData()} />
       )}
 
       <CameraConfigModal
