@@ -12,6 +12,7 @@ import { Clients } from './pages/Clients';
 import { Payments } from './pages/Payments';
 import { Tariffs } from './pages/Tariffs';
 import { Devices } from './pages/Devices';
+import { Captures } from './pages/Captures';
 import { Reports } from './pages/Reports';
 import { Settings } from './pages/Settings';
 import { LaneDisplay } from './pages/LaneDisplay';
@@ -48,6 +49,8 @@ const MainApp: React.FC = () => {
         return <Tariffs />;
       case 'devices':
         return <Devices />;
+      case 'captures':
+        return <Captures />;
       case 'reports':
         return <Reports />;
       case 'settings':

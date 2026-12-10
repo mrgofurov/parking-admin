@@ -10,6 +10,7 @@ import {
   BarChart3,
   Settings,
   ShieldCheck,
+  ScanLine,
   ChevronRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -32,6 +33,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab }) => 
     { id: 'payments', label: "To'lovlar & Cheklar", icon: Receipt },
     { id: 'tariffs', label: 'Tariflar', icon: Tag },
     { id: 'devices', label: 'Kamera & Shlagbaum', icon: Video },
+    // GET /captures is admin-only on the backend.
+    ...(isAdmin ? [{ id: 'captures', label: 'Kamera kadrlari', icon: ScanLine }] : []),
     { id: 'reports', label: 'Hisobot & Tahlil', icon: BarChart3 },
     ...(isAdmin ? [{ id: 'settings', label: 'Tizim Sozlamalari', icon: Settings }] : []),
   ];

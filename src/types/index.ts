@@ -208,6 +208,32 @@ export interface ParkingSession {
   created_at: string;
 }
 
+// One camera capture (GET /captures): a plate read that reached the backend,
+// or a car the camera saw but could not read. Kept 7 days.
+export interface CaptureRawRead {
+  text: string;
+  count: number;
+}
+
+export interface CameraCapture {
+  id: string;
+  branch_id: string;
+  camera_id: string | null;
+  camera_code: string;
+  direction: DirectionType | string;
+  plate_number: string; // '' when unread
+  read: boolean; // true = read and sent; false = car seen, plate not confirmed
+  raw_reads: CaptureRawRead[] | null; // OCR texts seen on that car
+  reason: string; // why not sent / held (Uzbek), may be ''
+  result_message: string; // backend's answer to a read (Uzbek), may be ''
+  session_id: string | null;
+  image_url: string; // full frame, '/uploads/...' or ''
+  plate_image_url: string; // plate crop, '/uploads/...' or ''
+  source: string;
+  captured_at: string | null;
+  created_at: string;
+}
+
 export type PaymentMethod = 'CASH' | 'CARD' | 'QR';
 
 export interface Payment {

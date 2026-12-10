@@ -19,6 +19,7 @@ const TAB_LABELS: Record<string, string> = {
   payments: "To'lovlar & Cheklar",
   tariffs: 'Tariflar',
   devices: 'Kamera & Shlagbaum',
+  captures: 'Kamera kadrlari',
   reports: 'Hisobot & Tahlil',
   settings: 'Tizim Sozlamalari',
 };
